@@ -1,0 +1,97 @@
+:root {
+  --dg-radius: 0.9rem;
+  --dg-radius-sm: 0.6rem;
+  --dg-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
+  --dg-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.08);
+  --dg-transition: 150ms ease;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  transition: background-color var(--dg-transition), color var(--dg-transition);
+}
+
+[data-bs-theme="dark"] body {
+  background: #05070d;
+}
+
+[data-bs-theme="light"] body {
+  background: #f4f6fb;
+}
+
+.theme-toggle .btn {
+  transition: all var(--dg-transition);
+}
+
+/* ---- การ์ด/กล่องหลัก ---- */
+.card {
+  border-radius: var(--dg-radius);
+  box-shadow: var(--dg-shadow-sm);
+}
+
+.driver-card {
+  border-width: 2px !important;
+  border-radius: var(--dg-radius);
+  transition: transform var(--dg-transition), box-shadow var(--dg-transition);
+  cursor: pointer;
+  box-shadow: var(--dg-shadow-sm);
+}
+
+.driver-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--dg-shadow);
+}
+
+.pulse-critical {
+  animation: pulse-critical 1s ease-in-out infinite;
+}
+
+@keyframes pulse-critical {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(220, 53, 69, 0);
+  }
+}
+
+.ws-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.btn {
+  border-radius: var(--dg-radius-sm);
+  transition: transform 100ms ease, box-shadow var(--dg-transition);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.form-control,
+.form-select {
+  border-radius: var(--dg-radius-sm);
+}
+
+.table-dark {
+  --bs-table-bg: transparent;
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 576px) {
+  :root {
+    --dg-radius: 0.75rem;
+  }
+
+  .container,
+  .container-fluid {
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+  }
+}
