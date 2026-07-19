@@ -1,0 +1,44 @@
+# docker-compose สำหรับรัน DriveGuard backend + PostgreSQL(pgvector) แบบ local ครบชุด (REQ-7.5)
+# ใช้ named volume ให้ข้อมูลคงอยู่ข้ามการ down/up (persist ตาม acceptance criteria)
+#
+# รัน:  docker compose up --build
+# หยุด: docker compose down            (ข้อมูลยังอยู่ใน volume)
+# ล้างข้อมูลด้วย: docker compose down -v
+#
+# production ใช้ Neon (managed Postgres) แทน service db นี้ — ตั้ง DATABASE_URL ชี้ไป Neon
+# แล้วไม่ต้องรัน service db (ดู deployment.md)
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: driveguard
+      POSTGRES_PASSWORD: driveguard
+      POSTGRES_DB: driveguard
+    ports:
+      - "5432:5432"
+    volumes:
+      # Postgres 18+ image แนะนำให้ mount ที่ /var/lib/postgresql (ไม่ใช่ /data เดิม)
+      # แล้ววาง data ใน subdirectory เอง — ดู docker-library/postgres#37
+      - driveguard_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U driveguard -d driveguard"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      # ต่อ db service ใน network เดียวกัน (host = ชื่อ service "db")
+      DATABASE_URL: postgresql+psycopg://driveguard:driveguard@db:5432/driveguard
+      # local dev: ไม่ต้องตั้ง ENVIRONMENT=production จึงใช้ jwt_secret dev default ได้
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3002
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  driveguard_pgdata:

@@ -8,6 +8,7 @@ export type Session = {
   email: string;
   role: string;
   driver_id: string | null;
+  driver_name: string | null;
 };
 
 export function getToken(): string | null {
@@ -58,9 +59,32 @@ export async function login(email: string, password: string): Promise<Session> {
     email: data.email,
     role: data.role,
     driver_id: data.driver_id ?? null,
+    driver_name: data.driver_name ?? null,
   };
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   return session;
+}
+
+// ---- face verification (REQ-1.3) ----
+export type FaceVerifyResult = {
+  matched: boolean;
+  distance: number | null;
+};
+
+export async function fetchHasFaceEmbedding(driverId: string): Promise<boolean> {
+  const res = await authFetch(`/api/drivers/${driverId}`);
+  if (!res.ok) return false;
+  const data = await res.json();
+  return !!data.has_face_embedding;
+}
+
+export async function verifyFace(driverId: string, embedding: number[]): Promise<FaceVerifyResult> {
+  const res = await authFetch(`/api/drivers/${driverId}/face/verify`, {
+    method: "POST",
+    body: JSON.stringify({ embedding }),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "ยืนยันใบหน้าไม่สำเร็จ"));
+  return res.json();
 }
 
 // ---- trips ----
@@ -88,13 +112,15 @@ export async function endTrip(tripId: string): Promise<Trip> {
 }
 
 // ---- events ----
-export async function createEvent(input: {
+export type EventInput = {
   trip_id: string;
   severity: string;
   ear_value?: number;
   mar_value?: number;
   head_pose_value?: number;
-}): Promise<void> {
+};
+
+export async function createEvent(input: EventInput): Promise<void> {
   const res = await authFetch("/api/events", {
     method: "POST",
     body: JSON.stringify(input),

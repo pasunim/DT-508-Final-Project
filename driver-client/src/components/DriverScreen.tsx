@@ -4,13 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
   clearToken,
-  createEvent,
   endTrip,
+  fetchHasFaceEmbedding,
   getSession,
   login,
   startTrip,
   type Session,
 } from "@/lib/api";
+import { enqueueEvent, flush as flushEventQueue } from "@/lib/eventQueue";
+import FaceVerifyScreen from "@/components/FaceVerifyScreen";
 import {
   classify,
   initState,
@@ -21,6 +23,7 @@ import { useFaceLandmarker, type FaceMetrics } from "@/lib/useFaceLandmarker";
 import { playBeepPattern, WARN_PATTERN, CRITICAL_PATTERN, OPERATOR_MESSAGE_PATTERN } from "@/lib/beep";
 import { useCalibration } from "@/lib/useCalibration";
 import { useDriverMessageSocket, type OperatorMessage } from "@/lib/useDriverMessageSocket";
+import { useRuleModel } from "@/lib/useRuleModel";
 
 const SEVERITY_LABEL: Record<Severity, { text: string; cls: string }> = {
   normal: { text: "ปกติ", cls: "bg-success-subtle text-success-emphasis" },
@@ -32,7 +35,9 @@ const SEVERITY_LABEL: Record<Severity, { text: string; cls: string }> = {
 // เริ่มเป็น "checking" เท่ากันทั้ง server/client กัน hydration mismatch
 // แล้วเช็ค token จริงใน effect หลัง mount ค่อยตัดสินว่าไป login หรือ ready
 // "calibrating" = เปิดกล้องแล้ว กำลังวัด baseline EAR ก่อนเริ่มตรวจจับจริง
-type Phase = "checking" | "login" | "ready" | "calibrating" | "active";
+// "face-verify" = ยืนยันตัวตนด้วยใบหน้าคู่กับ login (REQ-1.3) — ทำเฉพาะคนขับที่มี
+// face embedding ลงทะเบียนไว้แล้วเท่านั้น (คนขับเก่าที่ยังไม่มี ข้ามขั้นนี้ไปเลย)
+type Phase = "checking" | "login" | "ready" | "face-verify" | "calibrating" | "active";
 
 export default function DriverScreen() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -46,10 +51,11 @@ export default function DriverScreen() {
   const [starting, setStarting] = useState(false);
 
   const [tripId, setTripId] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<FaceMetrics>({ ear: 0, mar: 0, faceDetected: false });
+  const [metrics, setMetrics] = useState<FaceMetrics>({ ear: 0, mar: 0, pitch: 0, faceDetected: false });
   const [severity, setSeverity] = useState<Severity>("normal");
   const [eventLog, setEventLog] = useState<{ severity: Severity; time: string }[]>([]);
   const [operatorMessage, setOperatorMessage] = useState<OperatorMessage | null>(null);
+  const [livenessError, setLivenessError] = useState("");
 
   const drowsyState = useRef(initState());
   const tripIdRef = useRef<string | null>(null);
@@ -57,10 +63,26 @@ export default function DriverScreen() {
   const lastSpokenAt = useRef(0);
   const warnStartedAt = useRef<number | null>(null);
   const baselineEarRef = useRef<number | undefined>(undefined);
+  const baselinePitchRef = useRef<number | undefined>(undefined);
   const phaseRef = useRef<Phase>("checking");
 
   const { calibrating, baselineEar, start: startCalibration, addSample } =
     useCalibration();
+  // rule model เสริมจาก Teachable Machine (REQ-2.5) — ถ้า admin ไม่ได้เปิดใช้งานโมเดล
+  // ไว้เลย status จะเป็น "none"/"error" และไม่มีผลต่อการตรวจจับ (fallback เหลือ EAR/MAR)
+  const { status: ruleModelStatus, predict: predictRuleModel } = useRuleModel(!!session);
+  const ruleModelFlagRef = useRef(false);
+  const ruleModelBusyRef = useRef(false);
+  const lastRuleModelCheckRef = useRef(0);
+  // handleMetrics เป็น useCallback([addSample]) ที่ถูกสร้างครั้งเดียว จึง capture ค่า
+  // ruleModelStatus/predict จาก render แรก (ตอน session=null → status="none") ค้างไว้ตลอด
+  // ต้องอ่านผ่าน ref ที่อัปเดตทุก render ไม่งั้น rule-model escalation จะไม่ทำงานเลย
+  const ruleModelStatusRef = useRef(ruleModelStatus);
+  const predictRuleModelRef = useRef(predictRuleModel);
+  useEffect(() => {
+    ruleModelStatusRef.current = ruleModelStatus;
+    predictRuleModelRef.current = predictRuleModel;
+  }, [ruleModelStatus, predictRuleModel]);
 
   // sync tripId/phase เข้า ref ผ่าน effect (ห้ามแตะ ref ระหว่าง render)
   useEffect(() => {
@@ -74,18 +96,53 @@ export default function DriverScreen() {
   const handleMetrics = useCallback((m: FaceMetrics) => {
     setMetrics(m);
 
-    // ระหว่าง calibrating ให้เก็บค่า EAR เป็น baseline แทนการตรวจจับความง่วงจริง
+    // ระหว่าง calibrating ให้เก็บค่า EAR/pitch เป็น baseline แทนการตรวจจับความง่วงจริง
     if (phaseRef.current === "calibrating") {
-      addSample(m.ear, m.faceDetected);
+      addSample(m.ear, m.faceDetected, m.pitch);
       return;
     }
 
     if (!m.faceDetected) return;
 
-    let sev = classify(drowsyState.current, m.ear, m.mar, baselineEarRef.current);
+    let sev = classify(
+      drowsyState.current,
+      m.ear,
+      m.mar,
+      baselineEarRef.current,
+      m.pitch,
+      baselinePitchRef.current,
+    );
 
-    // REQ-3.4: ถ้าค้างอยู่ที่ warn นานเกินไปโดยไม่เคยกลับ normal/watch เลย = ไม่ตอบสนอง → ยกระดับ critical
+    // REQ-2.5/2.6: รัน rule model เสริม (ถ้า admin เปิดใช้งานอยู่) แบบ throttle ~2 ครั้ง/วิ
+    // เพราะ inference เป็น async ไม่บล็อก loop หลักทุกเฟรมได้ — ผลลัพธ์ใช้ "ยกระดับ" severity
+    // ขึ้นหนึ่งขั้นเมื่อมีสัญญาณพร้อมกันเท่านั้น ไม่ใช้แทนที่ EAR/MAR (สอดคล้อง negative case
+    // ของ REQ-2.6 ที่ต้องการให้สัญญาณรวมกันแล้ว severity สูงขึ้น ไม่ใช่เปลี่ยนไปคนละทาง)
     const now = performance.now();
+    if (
+      ruleModelStatusRef.current === "ready" &&
+      !ruleModelBusyRef.current &&
+      now - lastRuleModelCheckRef.current > 500
+    ) {
+      lastRuleModelCheckRef.current = now;
+      ruleModelBusyRef.current = true;
+      predictRuleModelRef.current(m.ear, m.mar)
+        .then((score) => {
+          ruleModelFlagRef.current = score !== null && score > 0.5;
+        })
+        .finally(() => {
+          ruleModelBusyRef.current = false;
+        });
+    }
+    if (ruleModelFlagRef.current) {
+      const ESCALATE: Record<Severity, Severity> = {
+        normal: "watch",
+        watch: "warn",
+        warn: "critical",
+        critical: "critical",
+      };
+      sev = ESCALATE[sev];
+    }
+
     if (sev === "warn") {
       if (warnStartedAt.current === null) warnStartedAt.current = now;
       if (shouldEscalateNoResponse(sev, warnStartedAt.current, now)) {
@@ -115,13 +172,13 @@ export default function DriverScreen() {
       lastSentSeverity.current = sev;
       const time = new Date().toLocaleTimeString("th-TH");
       setEventLog((log) => [{ severity: sev, time }, ...log].slice(0, 10));
-      createEvent({
+      // ส่งผ่านคิว (REQ-3.2): ถ้าเน็ตหลุด event จะถูกเก็บไว้ retry ไม่หายเงียบ
+      void enqueueEvent({
         trip_id: trip,
         severity: sev,
         ear_value: Number(m.ear.toFixed(3)),
         mar_value: Number(m.mar.toFixed(3)),
-      }).catch(() => {
-        // ถ้าส่งไม่สำเร็จก็ไม่ให้ล้มทั้งแอป (event log ฝั่ง UI ยังแสดง)
+        head_pose_value: Number(m.pitch.toFixed(3)),
       });
     }
     if (sev === "normal" || sev === "watch") {
@@ -157,9 +214,18 @@ export default function DriverScreen() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSession(existing);
       setPhase("ready");
+      // ถ้ารอบก่อนมี event ค้างในคิว (ปิดแท็บตอนเน็ตหลุด) ส่งซ้ำทันทีที่กลับมา (REQ-3.2)
+      void flushEventQueue();
     } else {
       setPhase("login");
     }
+  }, []);
+
+  // เมื่อ browser กลับมา online ให้ flush คิว event ที่ค้างทันที (REQ-3.2)
+  useEffect(() => {
+    const onOnline = () => void flushEventQueue();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
   }, []);
 
   async function handleLogin(e: React.FormEvent) {
@@ -180,6 +246,31 @@ export default function DriverScreen() {
     }
   }
 
+  async function handleRequestStartTrip() {
+    setStartError("");
+    // เช็คว่าคนขับคนนี้มี face embedding ลงทะเบียนไว้หรือยัง — ถ้ามีต้องยืนยันใบหน้า
+    // ก่อนเริ่มทริปเสมอ (REQ-1.3, 2FA คู่กับ login) คนขับเก่าที่ยังไม่มี ข้ามขั้นนี้ไปเลย
+    if (session?.driver_id) {
+      setStarting(true);
+      let hasFace: boolean;
+      try {
+        hasFace = await fetchHasFaceEmbedding(session.driver_id);
+      } catch {
+        // สำคัญด้านความปลอดภัย: ถ้าเช็คสถานะใบหน้าไม่สำเร็จ (เน็ตหลุด/เซิร์ฟเวอร์ล่ม)
+        // ห้าม fallback เป็น "ไม่มีใบหน้า" แล้วข้าม 2FA — ให้บล็อกและแจ้งให้ลองใหม่แทน
+        setStarting(false);
+        setStartError("ตรวจสอบสถานะการยืนยันใบหน้าไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+        return;
+      }
+      setStarting(false);
+      if (hasFace) {
+        setPhase("face-verify");
+        return;
+      }
+    }
+    await handleStartTrip();
+  }
+
   async function handleStartTrip() {
     setStartError("");
     setStarting(true);
@@ -192,13 +283,28 @@ export default function DriverScreen() {
       lastSentSeverity.current = "normal";
       warnStartedAt.current = null;
       baselineEarRef.current = undefined;
+      baselinePitchRef.current = undefined;
+      setLivenessError("");
       setEventLog([]);
       setPhase("calibrating");
       await startCam();
-      // วัด baseline EAR ~3 วิ (ลืมตาปกติ) ก่อนเริ่มตรวจจับความง่วงจริง — กัน
+      // วัด baseline EAR/pitch ~3 วิ (ลืมตาปกติ มองตรง) ก่อนเริ่มตรวจจับความง่วงจริง — กัน
       // false-positive ในคนตาเล็ก/ตาตี่ที่ EAR ปกติต่ำกว่าค่าเฉลี่ยอยู่แล้ว
-      startCalibration((baseline) => {
-        baselineEarRef.current = baseline;
+      // พร้อมตรวจ liveness (REQ-2.7): ต้องกระพริบตาจริงในช่วงนี้ กันเอารูปถ่ายมาหลอกกล้อง
+      startCalibration((result) => {
+        if (!result.livenessPassed) {
+          // ไม่พบการกระพริบตาเลย = อาจเป็นรูปนิ่ง/วิดีโอค้าง → ปฏิเสธ ไม่เริ่มทริปจริง
+          stopCam();
+          endTrip(trip.id).catch(() => {});
+          setTripId(null);
+          setLivenessError(
+            "ตรวจไม่พบการกระพริบตา — เพื่อความปลอดภัยต้องเป็นคนจริงหน้ากล้อง (ห้ามใช้รูปถ่าย) กรุณาเริ่มทริปใหม่และกระพริบตาตามปกติ",
+          );
+          setPhase("ready");
+          return;
+        }
+        baselineEarRef.current = result.baselineEar;
+        baselinePitchRef.current = result.baselinePitch;
         setPhase("active");
       });
     } catch (err) {
@@ -215,7 +321,7 @@ export default function DriverScreen() {
     }
     setTripId(null);
     setSeverity("normal");
-    setMetrics({ ear: 0, mar: 0, faceDetected: false });
+    setMetrics({ ear: 0, mar: 0, pitch: 0, faceDetected: false });
     setPhase("ready");
   }
 
@@ -229,7 +335,63 @@ export default function DriverScreen() {
 
   const sevCfg = SEVERITY_LABEL[severity];
   // ห้าม logout ระหว่างขับ/ปรับเทียบ — ต้องกดจบทริปก่อนเสมอ กันตัดการตรวจจับกลางทาง
-  const canLogout = phase === "ready" || phase === "login";
+  const canLogout = phase === "ready" || phase === "login" || phase === "face-verify";
+  // แสดงชื่อจริงถ้ามี (คนขับใหม่จะมีชื่อ) ถ้าไม่มีค่อย fallback เป็นอีเมล
+  const displayName = session?.driver_name || session?.email || "";
+
+  // หน้า login / กำลังตรวจสอบสิทธิ์ — แสดงเป็นหน้า standalone จัดกลางจอ (ดีไซน์เดียวกับ
+  // control-center) ไม่มี app header เพื่อให้โฟกัสที่การเข้าสู่ระบบ
+  if (phase === "checking" || phase === "login") {
+    return (
+      <div className="min-vh-100 d-flex flex-column align-items-center justify-content-center px-3 position-relative">
+        <div className="position-absolute top-0 end-0 p-3">
+          <ThemeToggle />
+        </div>
+        {phase === "checking" ? (
+          <div className="text-body-secondary">กำลังตรวจสอบสิทธิ์...</div>
+        ) : (
+          <form onSubmit={handleLogin} className="card w-100" style={{ maxWidth: 380 }}>
+            <div className="card-body p-4">
+              <h1 className="h4 mb-1">DriveGuard</h1>
+              <p className="text-body-secondary small mb-4">Driver — เข้าสู่ระบบ</p>
+
+              <div className="mb-3">
+                <label className="form-label small">อีเมล</label>
+                <input
+                  className="form-control"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label small">รหัสผ่าน</label>
+                <input
+                  className="form-control"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+
+              {loginError && <div className="alert alert-danger py-2 small">{loginError}</div>}
+
+              <button className="btn btn-primary w-100" type="submit">
+                เข้าสู่ระบบ
+              </button>
+
+              <div className="mt-3 small text-body-secondary">
+                เข้าสู่ระบบด้วยบัญชีคนขับของคุณเอง (อีเมล/รหัสผ่านที่ admin ตั้งให้ตอนลงทะเบียน)
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="min-vh-100 d-flex flex-column">
@@ -237,7 +399,7 @@ export default function DriverScreen() {
         <div>
           <div className="fw-bold">DriveGuard</div>
           <div className="small text-body-secondary">
-            {session ? session.email : "Driver Client"}
+            {session ? displayName : "Driver Client"}
           </div>
         </div>
         <div className="d-flex align-items-center gap-2 flex-wrap justify-content-end">
@@ -278,54 +440,22 @@ export default function DriverScreen() {
           </div>
         )}
 
-        {phase === "checking" && (
-          <div className="text-center text-body-secondary py-5">กำลังตรวจสอบสิทธิ์...</div>
-        )}
-
-        {phase === "login" && (
-          <form onSubmit={handleLogin} className="card mx-auto" style={{ maxWidth: 380 }}>
-            <div className="card-body">
-              <h2 className="h6 mb-1">เข้าสู่ระบบคนขับ</h2>
-              <p className="text-body-secondary small mb-3">
-                เข้าสู่ระบบด้วยบัญชีคนขับของคุณเอง (อีเมล/รหัสผ่านที่ admin ตั้งให้ตอนลงทะเบียน)
-              </p>
-              <label className="form-label small">อีเมล</label>
-              <input
-                className="form-control mb-2"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="อีเมล"
-                required
-                autoFocus
-              />
-              <label className="form-label small">รหัสผ่าน</label>
-              <input
-                className="form-control mb-2"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="รหัสผ่าน"
-                required
-              />
-              {loginError && <div className="alert alert-danger py-2 small">{loginError}</div>}
-              <button className="btn btn-primary w-100" type="submit">
-                เข้าสู่ระบบ
-              </button>
-            </div>
-          </form>
-        )}
-
         {phase === "ready" && (
           <div className="card mx-auto" style={{ maxWidth: 480 }}>
             <div className="card-body">
+              <div className="alert alert-info py-2 small mb-3">
+                สวัสดีคุณ <strong>{displayName}</strong> 🙏 ขอให้เป็นวันที่ดีและเดินทางปลอดภัยนะครับ
+                <br />
+                หากรู้สึกเหนื่อยล้าหรือง่วงมาก ควรแจ้งศูนย์ควบคุมและพักก่อนเริ่มทริป
+                อย่าฝืนขับต่อ
+              </div>
               <h2 className="h6 mb-1">พร้อมเริ่มทริป</h2>
               <p className="text-body-secondary small mb-3">
-                ยืนยันตัวตนแล้วในฐานะ <strong>{session?.email}</strong> — กดเริ่มทริปเพื่อเปิดกล้องตรวจจับความง่วง
+                ยืนยันตัวตนแล้วในฐานะ <strong>{displayName}</strong> — กดเริ่มทริปเพื่อเปิดกล้องตรวจจับความง่วง
               </p>
               <button
                 className="btn btn-primary w-100"
-                onClick={handleStartTrip}
+                onClick={handleRequestStartTrip}
                 disabled={starting}
               >
                 {starting ? "กำลังเริ่มทริป..." : "เริ่มทริป + เปิดกล้อง"}
@@ -333,8 +463,19 @@ export default function DriverScreen() {
               {startError && (
                 <div className="alert alert-danger py-2 small mt-2">{startError}</div>
               )}
+              {livenessError && (
+                <div className="alert alert-warning py-2 small mt-2">{livenessError}</div>
+              )}
             </div>
           </div>
+        )}
+
+        {phase === "face-verify" && session?.driver_id && (
+          <FaceVerifyScreen
+            driverId={session.driver_id}
+            onVerified={() => void handleStartTrip()}
+            onCancel={() => setPhase("ready")}
+          />
         )}
 
         {(phase === "calibrating" || phase === "active") && (
@@ -342,7 +483,7 @@ export default function DriverScreen() {
             {phase === "calibrating" ? (
               <div className="d-flex align-items-center justify-content-between mb-3 p-2 rounded bg-info-subtle text-info-emphasis flex-wrap gap-1">
                 <span className="fw-bold fs-5">กำลังปรับเทียบ</span>
-                <span className="small">โปรดลืมตาปกติ มองกล้องตรงๆ ~3 วินาที</span>
+                <span className="small">โปรดลืมตาปกติ มองกล้องตรงๆ และกระพริบตา ~3 วินาที</span>
               </div>
             ) : (
               <div className={`d-flex align-items-center justify-content-between mb-3 p-2 rounded ${sevCfg.cls} ${severity === "critical" ? "pulse-critical" : ""} flex-wrap gap-1`}>
@@ -369,11 +510,20 @@ export default function DriverScreen() {
 
             {camError && <div className="alert alert-danger py-2 small">{camError}</div>}
 
+            {/* กล้องพัง/ถูกปฏิเสธสิทธิ์ระหว่าง calibrating จะทำให้ค้างหน้านี้ถาวร (ปุ่มจบทริป
+                โผล่เฉพาะ phase active) — ให้ปุ่มยกเลิกเพื่อจบทริปที่สร้างไว้แล้วและกลับหน้าพร้อม */}
+            {camStatus === "error" && (
+              <button className="btn btn-outline-secondary w-100 mb-3" onClick={handleEndTrip}>
+                ยกเลิกและกลับหน้าเริ่มทริป
+              </button>
+            )}
+
             {phase === "active" && (
               <>
                 <div className="d-flex gap-2 mb-3 flex-wrap">
                   <span className="metric-chip">EAR: {metrics.ear.toFixed(3)}</span>
                   <span className="metric-chip">MAR: {metrics.mar.toFixed(3)}</span>
+                  <span className="metric-chip">ก้มหน้า: {metrics.pitch.toFixed(3)}</span>
                   <span className="metric-chip d-none d-sm-inline-block">สถานะ: {camStatus}</span>
                   {baselineEar !== null && (
                     <span className="metric-chip">EAR พื้นฐาน: {baselineEar.toFixed(3)}</span>

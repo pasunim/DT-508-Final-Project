@@ -7,6 +7,8 @@ import {
   createDriver,
   createDriverAccount,
   deleteDriver,
+  deleteFaceEmbedding,
+  enrollFace,
   fetchDrivers,
   resetDriverPassword,
   clearSession,
@@ -14,6 +16,7 @@ import {
 } from "@/lib/api";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import ThemeToggle from "@/components/ThemeToggle";
+import FaceCapture from "@/components/FaceCapture";
 
 export default function DriverManager() {
   const router = useRouter();
@@ -45,6 +48,11 @@ export default function DriverManager() {
   const [resetError, setResetError] = useState("");
   const [resetSuccess, setResetSuccess] = useState(false);
   const [resetSubmitting, setResetSubmitting] = useState(false);
+
+  // ลงทะเบียน/ลบใบหน้า (REQ-1.1/1.5) — เปิดฟอร์มถ่ายภาพได้ทีละแถวเหมือน account/reset
+  const [faceDriverId, setFaceDriverId] = useState<string | null>(null);
+  const [faceError, setFaceError] = useState("");
+  const [faceSubmitting, setFaceSubmitting] = useState(false);
 
   const isAdmin = user?.role === "admin";
 
@@ -143,6 +151,36 @@ export default function DriverManager() {
       setResetError(err instanceof Error ? err.message : "รีเซ็ตรหัสผ่านไม่สำเร็จ");
     } finally {
       setResetSubmitting(false);
+    }
+  }
+
+  function openFaceForm(driverId: string) {
+    setFaceDriverId(driverId);
+    setFaceError("");
+  }
+
+  async function handleFaceCaptured(embedding: number[]) {
+    if (!faceDriverId) return;
+    setFaceSubmitting(true);
+    setFaceError("");
+    try {
+      await enrollFace(faceDriverId, embedding);
+      setFaceDriverId(null);
+      await loadDrivers();
+    } catch (err) {
+      setFaceError(err instanceof Error ? err.message : "ลงทะเบียนใบหน้าไม่สำเร็จ");
+    } finally {
+      setFaceSubmitting(false);
+    }
+  }
+
+  async function handleDeleteFace(driverId: string, driverName: string) {
+    if (!confirm(`ลบข้อมูลใบหน้าของ "${driverName}" ?`)) return;
+    try {
+      await deleteFaceEmbedding(driverId);
+      await loadDrivers();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "ลบข้อมูลใบหน้าไม่สำเร็จ");
     }
   }
 
@@ -298,6 +336,7 @@ export default function DriverManager() {
                       <th>ชื่อ-นามสกุล</th>
                       <th>เลขใบขับขี่</th>
                       <th>อีเมล (login)</th>
+                      <th>ใบหน้า</th>
                       <th>ยินยอมเมื่อ</th>
                       {isAdmin && <th></th>}
                     </tr>
@@ -330,6 +369,30 @@ export default function DriverManager() {
                               </button>
                             )}
                           </td>
+                          <td className="small">
+                            {d.has_face_embedding ? (
+                              <div className="d-flex align-items-center gap-2 flex-wrap">
+                                <span className="badge bg-success-subtle text-success-emphasis">
+                                  ลงทะเบียนแล้ว
+                                </span>
+                                <button
+                                  className="btn btn-outline-danger btn-sm"
+                                  onClick={() => handleDeleteFace(d.id, d.name)}
+                                  disabled={!isAdmin}
+                                >
+                                  ลบใบหน้า
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                className="btn btn-outline-warning btn-sm"
+                                onClick={() => openFaceForm(d.id)}
+                                disabled={!isAdmin}
+                              >
+                                ลงทะเบียนใบหน้า
+                              </button>
+                            )}
+                          </td>
                           <td className="small text-body-secondary">
                             {d.consent_given_at
                               ? new Date(d.consent_given_at).toLocaleString("th-TH")
@@ -346,9 +409,31 @@ export default function DriverManager() {
                             </td>
                           )}
                         </tr>
+                        {faceDriverId === d.id && (
+                          <tr>
+                            <td colSpan={isAdmin ? 6 : 5} className="bg-body-tertiary">
+                              <div className="py-2">
+                                <FaceCapture
+                                  onCaptured={handleFaceCaptured}
+                                  onCancel={() => setFaceDriverId(null)}
+                                />
+                                {faceSubmitting && (
+                                  <div className="small text-body-secondary mt-1">
+                                    กำลังบันทึก...
+                                  </div>
+                                )}
+                                {faceError && (
+                                  <div className="alert alert-danger py-1 px-2 small mt-2 mb-0">
+                                    {faceError}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
                         {accountDriverId === d.id && (
                           <tr>
-                            <td colSpan={isAdmin ? 5 : 4} className="bg-body-tertiary">
+                            <td colSpan={isAdmin ? 6 : 5} className="bg-body-tertiary">
                               <form
                                 onSubmit={handleCreateAccount}
                                 className="d-flex align-items-end gap-2 flex-wrap py-2"
@@ -402,7 +487,7 @@ export default function DriverManager() {
                         )}
                         {resetDriverId === d.id && (
                           <tr>
-                            <td colSpan={isAdmin ? 5 : 4} className="bg-body-tertiary">
+                            <td colSpan={isAdmin ? 6 : 5} className="bg-body-tertiary">
                               <form
                                 onSubmit={handleResetPassword}
                                 className="d-flex align-items-end gap-2 flex-wrap py-2"

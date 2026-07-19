@@ -12,15 +12,26 @@ class EventError(Exception):
     """ข้อผิดพลาดเชิง business ของ event"""
 
 
-def create_event(db: Session, payload: EventCreate) -> tuple[Event, Trip, Driver]:
+def create_event(
+    db: Session,
+    payload: EventCreate,
+    caller_driver_id: uuid.UUID | None = None,
+) -> tuple[Event, Trip, Driver]:
     """สร้าง event ใหม่ คืน (event, trip, driver) มาด้วยเพื่อให้ API layer
-    ประกอบ payload สำหรับ broadcast ผ่าน WebSocket ได้โดยไม่ต้อง query ซ้ำ"""
+    ประกอบ payload สำหรับ broadcast ผ่าน WebSocket ได้โดยไม่ต้อง query ซ้ำ
+
+    ถ้า caller เป็น driver (ส่ง caller_driver_id มา) ต้องเป็นเจ้าของทริปนั้นจริง —
+    กัน driver คนอื่นปลอม event (เช่น critical) ใส่ trip ของคนอื่น (IDOR/forgery)
+    """
     if payload.severity not in VALID_SEVERITIES:
         raise EventError(f"severity ต้องเป็นหนึ่งใน {sorted(VALID_SEVERITIES)}")
 
     trip = db.get(Trip, payload.trip_id)
     if trip is None:
         raise EventError("ไม่พบทริปที่ระบุ")
+
+    if caller_driver_id is not None and trip.driver_id != caller_driver_id:
+        raise EventError("ไม่มีสิทธิ์บันทึกเหตุการณ์ลงทริปของคนขับรายอื่น")
 
     driver = db.get(Driver, trip.driver_id)
 

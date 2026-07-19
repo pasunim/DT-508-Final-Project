@@ -8,8 +8,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-# ขนาด embedding ของ DeepFace (Facenet512) — ตรงกับ FR-1.1/REQ-1.1 ใน SRS/requirement.md
-FACE_EMBEDDING_DIM = 512
+# ขนาด embedding ของ face-api.js (FaceRecognitionNet ให้ descriptor 128 มิติ) — รันฝั่ง
+# browser ล้วน ไม่ต้องพึ่ง backend model หนักๆ (เปลี่ยนจากแผนเดิมที่ระบุ DeepFace/512
+# เพราะ face-api.js ใช้ TensorFlow.js อยู่แล้วเหมือน rule model, ไม่เพิ่ม dependency ฝั่ง server)
+FACE_EMBEDDING_DIM = 128
 
 
 class FaceEmbedding(Base):

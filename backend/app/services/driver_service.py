@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.models import Driver, User
+from app.models import Driver, FaceEmbedding, User
 from app.schemas.driver import DriverAccountCreate, DriverCreate, DriverPasswordReset
 
 
@@ -17,6 +17,10 @@ def _attach_email(db: Session, driver: Driver) -> Driver:
     """แนบ email ของ user account ที่ผูกกับ driver นี้ (ถ้ามี) เข้ากับ object ก่อนคืนออกไป"""
     user = db.execute(select(User).where(User.driver_id == driver.id)).scalar_one_or_none()
     driver.email = user.email if user else None  # type: ignore[attr-defined]
+    has_face = db.execute(
+        select(FaceEmbedding.id).where(FaceEmbedding.driver_id == driver.id)
+    ).scalar_one_or_none()
+    driver.has_face_embedding = has_face is not None  # type: ignore[attr-defined]
     return driver
 
 

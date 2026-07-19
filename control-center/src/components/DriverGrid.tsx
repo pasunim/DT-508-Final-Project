@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SEVERITY_CONFIG, type Severity } from "@/lib/mock-data";
+import { SEVERITY_CONFIG, type Severity } from "@/lib/severity";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
   clearSession,
   fetchDrivers,
-  fetchEvents,
+  fetchDriverSummary,
   type Driver,
 } from "@/lib/api";
 import { useAuthGuard } from "@/lib/useAuthGuard";
@@ -50,21 +50,28 @@ export default function DriverGrid() {
     setLoading(true);
     setError("");
     try {
-      const drivers = await fetchDrivers();
-      // ดึง event ของแต่ละคนขับเพื่อสรุปจำนวน + severity แย่สุด (ข้อมูลจริงจาก DB)
-      const cardData = await Promise.all(
-        drivers.map(async (driver) => {
-          const events = await fetchEvents({ driver_id: driver.id });
-          let worst: Severity | null = null;
-          for (const e of events) {
-            const sev = e.severity as Severity;
-            if (worst === null || SEVERITY_RANK[sev] > SEVERITY_RANK[worst]) {
-              worst = sev;
-            }
-          }
-          return { driver, eventCount: events.length, worstSeverity: worst };
-        }),
-      );
+      // ยิงแค่ 2 request (drivers + summary) แทน N+1 (fetchEvents ทีละคน) —
+      // summary นับ event/severity ฝั่ง server ให้แล้ว, drivers ให้ metadata (license_no)
+      const [drivers, summary] = await Promise.all([
+        fetchDrivers(),
+        fetchDriverSummary(),
+      ]);
+      const summaryById = new Map(summary.map((s) => [s.driver_id, s]));
+      const cardData: DriverCard[] = drivers.map((driver) => {
+        const s = summaryById.get(driver.id);
+        const worst: Severity | null = !s
+          ? null
+          : s.critical_count > 0
+            ? "critical"
+            : s.warn_count > 0
+              ? "warn"
+              : s.watch_count > 0
+                ? "watch"
+                : s.event_count > 0
+                  ? "normal"
+                  : null;
+        return { driver, eventCount: s?.event_count ?? 0, worstSeverity: worst };
+      });
       setCards(cardData);
     } catch (err) {
       setError(err instanceof Error ? err.message : "โหลดข้อมูลไม่สำเร็จ");
@@ -129,6 +136,9 @@ export default function DriverGrid() {
           </Link>
           <Link href="/reports" className="btn btn-outline-secondary btn-sm">
             รายงาน
+          </Link>
+          <Link href="/rule-models" className="btn btn-outline-secondary btn-sm">
+            Rule Model
           </Link>
           <button
             className="btn btn-outline-secondary btn-sm"

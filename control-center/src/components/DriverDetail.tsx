@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { SEVERITY_CONFIG, type Severity } from "@/lib/mock-data";
+import { SEVERITY_CONFIG, type Severity } from "@/lib/severity";
 import {
   fetchDrivers,
   fetchEvents,

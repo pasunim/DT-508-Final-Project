@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { computeEAR, computeMAR, type Point } from "@/lib/drowsiness";
+import { computeEAR, computeMAR, computePitchRatio, type Point } from "@/lib/drowsiness";
 
 export type FaceMetrics = {
   ear: number;
   mar: number;
+  pitch: number;
   faceDetected: boolean;
 };
 
@@ -97,10 +98,11 @@ export function useFaceLandmarker(
               cur.onMetrics({
                 ear: computeEAR(lm),
                 mar: computeMAR(lm),
+                pitch: computePitchRatio(lm),
                 faceDetected: true,
               });
             } else {
-              cur.onMetrics({ ear: 0, mar: 0, faceDetected: false });
+              cur.onMetrics({ ear: 0, mar: 0, pitch: 0, faceDetected: false });
             }
           }
         } catch {

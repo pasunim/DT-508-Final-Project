@@ -7,6 +7,13 @@ Thumbs.db
 .idea/
 *.swp
 
+# Claude Code (local session/tooling config — ไม่ commit)
+.claude/
+
+# Python virtual env (เผื่อสร้างไว้ที่อื่นนอกจาก backend/venv)
+.venv/
+venv/
+
 # Python (backend)
 backend/venv/
 backend/__pycache__/

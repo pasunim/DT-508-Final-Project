@@ -1,7 +1,7 @@
 # Deployment Guide - DriveGuard
 
-**เวอร์ชัน:** 1.0
-**วันที่:** 18 กรกฎาคม 2569
+**เวอร์ชัน:** 1.1
+**วันที่:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [SRS.md](./SRS.md), [development-plan.md](./development-plan.md)
 
 เอกสารนี้อธิบายวิธี deploy DriveGuard ไปยัง environment จริง 3 ส่วน:
@@ -15,7 +15,7 @@
 
 สถาปัตยกรรมเดียวกับที่ระบุใน [SRS.md § 2.1](./SRS.md#21-มุมมองผลิตภัณฑ์-product-perspective) เพียงแต่เปลี่ยนจาก localhost เป็นโดเมนจริงของแต่ละบริการ
 
-> **สถานะการพัฒนาจริง (18 ก.ค. 2569):** ขั้นตอน deploy backend/frontend ผ่าน Render/Vercel/Neon ด้านล่างยัง**ใช้ได้จริง**ตามที่เขียนไว้ เพราะระบบสื่อสารกันด้วย REST ล้วนอยู่แล้ว (ไม่มี WebSocket) ส่วนที่**ล้าสมัยแล้ว**คือหัวข้อ 3.1 ที่ระบุว่า frontend ยังเป็น mockup ใช้ `mock-data.ts` ทั้งหมด - ปัจจุบัน driver-client และ control-center เรียก `NEXT_PUBLIC_API_URL` จริงผ่าน `src/lib/api.ts` แล้ว (เหลือใช้ `mock-data.ts` เฉพาะค่าคอนฟิกสีตาม severity) ส่วน `NEXT_PUBLIC_WS_URL` และ endpoint `WS /ws/detection/{trip_id}` / `WS /ws/control-center` ที่อ้างถึงในข้อ 3.2 **ยังไม่มีอยู่จริงในโค้ด** (backend ไม่มี WebSocket route ใดๆ) ให้ข้ามการตั้งค่าตัวแปรนั้นไปก่อนจนกว่าจะ implement ดูรายละเอียดที่ [README.md § ความแตกต่างจากแผนเดิม](../README.md#ความแตกต่างจากแผนเดิม)
+> **สถานะการพัฒนาจริง (19 ก.ค. 2569):** ขั้นตอน deploy backend/frontend ผ่าน Render/Vercel/Neon ด้านล่างยัง**ใช้ได้จริง**ตามที่เขียนไว้ (Docker/CORS/migration/Neon connection) แต่หัวข้อ **3.1/3.2 เรื่อง `NEXT_PUBLIC_WS_URL` ล้าสมัยแล้ว — ห้ามตั้งตัวแปรนี้**: backend มี **WebSocket ใช้งานจริงแล้ว** (`WS /api/ws/control-center`, `WS /api/ws/driver`) แต่ทั้งสองแอป frontend **derive WS URL จาก `NEXT_PUBLIC_API_URL` ตัวเดียว** ในโค้ด (`useControlCenterSocket.ts`, `useDriverMessageSocket.ts` แปลง `http(s)://` เป็น `ws(s)://` เอง) ไม่ได้อ่าน `NEXT_PUBLIC_WS_URL` แยกต่างหาก - ตั้งแค่ `NEXT_PUBLIC_API_URL` บน Vercel ตัวเดียวก็พอ ทั้งสองแอปเรียก REST จริงผ่าน `src/lib/api.ts` แล้วเช่นกัน (ไม่ใช่ mockup อีกต่อไป — ไฟล์ `mock-data.ts` ถูกลบออกแล้ว เหลือแค่ `severity.ts` ที่ export config สีจริงที่ใช้งาน) ดูรายละเอียดที่ [README.md § ความแตกต่างจากแผนเดิม](../README.md#ความแตกต่างจากแผนเดิม)
 
 ---
 
@@ -111,14 +111,13 @@ curl http://localhost:8000/api/health
    | Key                     | Value                                                                                     |
    | ----------------------- | ----------------------------------------------------------------------------------------- |
    | `NEXT_PUBLIC_API_URL` | `https://driveguard-backend.onrender.com` (URL จริงจากข้อ 2.2)                |
-   | `NEXT_PUBLIC_WS_URL`  | `wss://driveguard-backend.onrender.com` (คนละ scheme กับ REST - ดูข้อ 3.2) |
 6. กด **Deploy** - จะได้โดเมนลักษณะ `https://driver-client-xxxx.vercel.app` และ `https://control-center-xxxx.vercel.app`
 
-**หมายเหตุสำคัญ:** ตอนนี้ทั้งสองแอปยังเป็น mockup ที่ใช้ mock data ล้วน (`src/lib/mock-data.ts`) ยังไม่ได้อ่านค่า `NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_WS_URL` จริง - ตัวแปรทั้งสองนี้เป็นการเตรียมไว้ล่วงหน้าสำหรับตอนเชื่อม backend จริงใน Epic 2 เป็นต้นไป (ดู [development-plan.md](./development-plan.md)) เมื่อถึงตอนนั้นให้อ่านค่าผ่าน `process.env.NEXT_PUBLIC_API_URL` ในโค้ด ไม่ hardcode URL
+**หมายเหตุสำคัญ:** ทั้งสองแอปเรียก backend จริงผ่าน `NEXT_PUBLIC_API_URL` (`src/lib/api.ts`) แล้ว ไม่ใช่ mockup อีกต่อไป — ตั้งค่าตัวแปรนี้ให้ถูกต้องก่อน deploy เสมอ ไม่ต้องตั้ง `NEXT_PUBLIC_WS_URL` แยก (ดูเหตุผลในข้อ 3.2)
 
-### 3.2 ทำไมต้องแยก `NEXT_PUBLIC_API_URL` กับ `NEXT_PUBLIC_WS_URL`
+### 3.2 ไม่ต้องตั้ง `NEXT_PUBLIC_WS_URL` แยกจาก `NEXT_PUBLIC_API_URL`
 
-REST เรียกผ่าน `https://` ส่วน WebSocket (ตาม [SRS.md § 5.2](./SRS.md#52-api-interfaces-สรุป): `WS /ws/detection/{trip_id}`, `WS /ws/control-center`) ต้องเรียกผ่าน `wss://` (WebSocket Secure) เมื่อ deploy จริงบน HTTPS - เบราว์เซอร์จะ block การเชื่อมต่อ `ws://` ธรรมดาจากหน้าเว็บที่โหลดผ่าน `https://` (mixed content) จึงต้องแยกตัวแปรสองตัวชัดเจนตั้งแต่ต้น
+Backend มี WebSocket ใช้งานจริงที่ `WS /api/ws/control-center` และ `WS /api/ws/driver` (ดู [README.md § API Endpoints สรุป](../README.md#api-endpoints-สรุป)) แต่โค้ด client (`useControlCenterSocket.ts`, `useDriverMessageSocket.ts`) **แปลง `NEXT_PUBLIC_API_URL` เป็น WS URL เองที่ runtime** (`http://`→`ws://`, `https://`→`wss://`) จึงไม่มีตัวแปร `NEXT_PUBLIC_WS_URL` ในระบบจริง - ตั้งแค่ `NEXT_PUBLIC_API_URL` เป็น `https://...` ตัวเดียว ระบบจะต่อ WebSocket ผ่าน `wss://` ให้อัตโนมัติ (เบราว์เซอร์ block `ws://` ธรรมดาจากหน้าเว็บ `https://` อยู่แล้ว - mixed content)
 
 ### 3.3 หลัง deploy เสร็จทั้งสองแอป - ย้อนกลับไปอัปเดต CORS
 
@@ -164,7 +163,7 @@ Neon instance ที่ใช้อยู่ตอนนี้ (`neondb`) มี
 
 | เปลี่ยนอะไร                                                                                           | ต้องอัปเดตที่ไหนด้วย                                                   |
 | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Deploy backend ใหม่ได้ URL Render เปลี่ยน                                                          | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` บน Vercel ทั้งสองโปรเจกต์ |
+| Deploy backend ใหม่ได้ URL Render เปลี่ยน                                                          | `NEXT_PUBLIC_API_URL` บน Vercel ทั้งสองโปรเจกต์ (WS URL derive ตามอัตโนมัติ) |
 | Deploy frontend ใหม่ได้โดเมน Vercel เปลี่ยน (เช่น เปลี่ยนชื่อโปรเจกต์) | `CORS_ORIGINS` บน Render                                                               |
 | หมุน (rotate) รหัสผ่าน Neon                                                                          | `DATABASE_URL` บน Render เท่านั้น (ไม่กระทบ Vercel)                    |
 
@@ -175,8 +174,27 @@ Neon instance ที่ใช้อยู่ตอนนี้ (`neondb`) มี
 | ตัวแปร            | ใช้ที่                           | ตัวอย่างค่า                                                                                                                   |
 | ----------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`        | Render (backend)                       | `postgresql+psycopg://neondb_owner:***@ep-xxxx-pooler.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require` |
+| `ENVIRONMENT`         | Render (backend)                       | `production` — **ต้องตั้ง** ไม่งั้น backend จะ raise error ตอน start ถ้ายังใช้ `JWT_SECRET` ค่า dev default (fail-closed กันลืมตั้ง secret) |
+| `JWT_SECRET`          | Render (backend)                       | ค่าลับยาวสุ่มขึ้นมา เช่นจาก `openssl rand -hex 32` — **ต้องตั้งคู่กับ `ENVIRONMENT=production`** (ไม่งั้นใครก็ปลอม token admin ได้ด้วย secret ที่ commit อยู่ใน repo) |
 | `CORS_ORIGINS`        | Render (backend)                       | `https://driver-client-xxxx.vercel.app,https://control-center-xxxx.vercel.app`                                                         |
-| `NEXT_PUBLIC_API_URL` | Vercel (driver-client, control-center) | `https://driveguard-backend.onrender.com`                                                                                              |
-| `NEXT_PUBLIC_WS_URL`  | Vercel (driver-client, control-center) | `wss://driveguard-backend.onrender.com`                                                                                                |
+| `NEXT_PUBLIC_API_URL` | Vercel (driver-client, control-center) | `https://driveguard-backend.onrender.com` (client แปลงเป็น `wss://` เองสำหรับ WebSocket - ไม่มี `NEXT_PUBLIC_WS_URL` แยก)                                                                                              |
 
 ห้าม commit ค่าจริงของตัวแปรเหล่านี้ลง git - ตั้งผ่าน dashboard ของ Render/Vercel โดยตรงเท่านั้น (`backend/.env` อยู่ใน `.gitignore` แล้ว)
+
+## 7. รันในเครื่อง local ด้วย docker-compose (ทางเลือกสำหรับ dev/demo ออฟไลน์)
+
+นอกจาก deploy production แล้ว มี `docker-compose.yml` ที่ root สำหรับรัน backend + PostgreSQL(pgvector) ครบชุดในเครื่อง โดยไม่ต้องต่อ Neon (เหมาะกับ dev/demo ที่ไม่มีเน็ต):
+
+```bash
+# ที่ root ของ repo
+docker compose up --build        # สร้าง+รัน db (pgvector pg18) + backend, migration รันอัตโนมัติ
+# backend: http://localhost:8000  (health: /api/health)
+# db:      localhost:5432          (driveguard/driveguard/driveguard)
+
+docker compose down               # หยุด — ข้อมูลยังอยู่ใน named volume driveguard_pgdata
+docker compose down -v            # หยุด + ล้างข้อมูลทั้งหมด
+```
+
+- ใช้ **named volume `driveguard_pgdata`** — ข้อมูลคงอยู่ข้าม `down`/`up` (ทดสอบแล้ว)
+- local dev **ไม่ต้องตั้ง `ENVIRONMENT=production`** จึงใช้ `JWT_SECRET` dev default ได้ (สะดวกตอน dev)
+- frontend ทั้ง 2 แอปยังรันแยกด้วย `npm run dev` เหมือนเดิม ชี้ `NEXT_PUBLIC_API_URL=http://localhost:8000`

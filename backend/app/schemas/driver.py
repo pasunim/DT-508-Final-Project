@@ -21,6 +21,7 @@ class DriverOut(BaseModel):
     license_no: str
     consent_given_at: datetime | None
     email: str | None = None
+    has_face_embedding: bool = False
 
 
 class DriverAccountCreate(BaseModel):

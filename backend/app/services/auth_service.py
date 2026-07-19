@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token, verify_password
-from app.models import User
+from app.models import Driver, User
 
 
 class AuthError(Exception):
@@ -22,6 +22,10 @@ def authenticate(db: Session, email: str, password: str) -> dict:
         raise AuthError("อีเมลหรือรหัสผ่านไม่ถูกต้อง")
 
     driver_id = str(user.driver_id) if user.driver_id else None
+    driver_name = None
+    if user.driver_id:
+        driver = db.get(Driver, user.driver_id)
+        driver_name = driver.name if driver else None
     token = create_access_token(subject=user.email, role=user.role, driver_id=driver_id)
     return {
         "access_token": token,
@@ -29,4 +33,5 @@ def authenticate(db: Session, email: str, password: str) -> dict:
         "role": user.role,
         "email": user.email,
         "driver_id": driver_id,
+        "driver_name": driver_name,
     }

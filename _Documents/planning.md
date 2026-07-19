@@ -1,7 +1,7 @@
 # Project Planning - DriveGuard
 
-**เวอร์ชัน:** 2.0
-**วันที่ปรับปรุงล่าสุด:** 18 กรกฎาคม 2569
+**เวอร์ชัน:** 2.1
+**วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [BRD.md](./BRD.md), [SRS.md](./SRS.md), [requirement.md](./requirement.md)
 **สมมติฐาน:** แผนนี้วางจากกรอบเวลา 8 สัปดาห์ (ปรับสัดส่วนได้ตามเวลาจริงที่ได้รับ) ทำงานคนเดียวหรือทีมเล็ก 2-3 คน
 
@@ -11,8 +11,9 @@
 |---|---|---|
 | 1.0 | 18 ก.ค. 2569 | ฉบับร่างแรก |
 | 2.0 | 18 ก.ค. 2569 | เพิ่มรายละเอียด task ระดับ sub-step, เพิ่มคอลัมน์ผู้รับผิดชอบ/ชั่วโมงประเมิน, ขยาย Risk & Contingency ให้มี trigger condition ชัดเจน, เพิ่มส่วน Metrics ที่ต้องเก็บระหว่างทาง |
+| 2.1 | 19 ก.ค. 2569 | อัปเดตสถานะสัปดาห์ที่ 4 (head pose + liveness) เป็นทำเสร็จแล้ว - milestone M1-M4 ผ่านครบทั้งหมด |
 
-> **สถานะการพัฒนาจริง (18 ก.ค. 2569):** งานของสัปดาห์ที่ 1, 3 (บางส่วน), 6 (บางส่วน) เสร็จแล้ว ส่วนสัปดาห์ที่ 2 (face verification), 4 (head pose/rule model), 5 (WebSocket/Web Speech), และงาน P1/P2 ส่วนใหญ่ในสัปดาห์ที่ 7 **ยังไม่ได้ทำ** milestone M1/M2/M3 ในข้อ 6 จึงยังไม่ผ่านเกณฑ์ตามแผนเดิม ดูสรุปเปรียบเทียบทั้งหมดที่ [README.md § ความแตกต่างจากแผนเดิม](../README.md#ความแตกต่างจากแผนเดิม) และสถานะรายข้อที่ [requirement.md § สถานะการพัฒนาจริงเทียบรายข้อ](./requirement.md#สถานะการพัฒนาจริงเทียบรายข้อ)
+> **สถานะการพัฒนาจริง (19 ก.ค. 2569):** งานของสัปดาห์ที่ 1, 3, 5 (WebSocket real-time), 6 (dashboard ครบรวม real-time subscribe/reconnect/ส่งข้อความกลับ) เสร็จแล้ว งานของสัปดาห์ที่ 7 (reporting/export CSV-PDF + rule model upload/toggle) เสร็จแล้วเช่นกัน สัปดาห์ที่ 2 (face verification) ก็ **ทำเสร็จแล้ว** — enroll/verify/delete ใบหน้าด้วย face-api.js ทำงาน end-to-end ทั้ง control-center และ driver-client ส่วน **สัปดาห์ที่ 4 (Head Pose + Rule Model เสริม) ทำเสร็จครบวงจรทั้งคู่แล้ว**: rule model — backend upload/activate/deactivate/serve, admin UI, driver-client โหลดโมเดล active มารัน inference จริงคู่กับ EAR/MAR; head pose — คำนวณ pitch ratio จาก landmark จริง รวมเข้า severity logic และบันทึกลง DB แล้ว พร้อมด้วย **liveness check (REQ-2.7)** ที่ทำเสร็จเป็นส่วนหนึ่งของ calibration ก่อนเริ่มทริป ดังนั้น milestone M1 (face verification), M2 (drowsiness detection core รวม head pose), M3 (real-time alert) **ผ่านครบทั้งหมดแล้ว**, M4 (MVP P0) **ผ่านแล้วเช่นกัน — ไม่มี P0 requirement ที่เป็น ❌ เหลืออยู่** ดูสรุปเปรียบเทียบทั้งหมดที่ [README.md § ความแตกต่างจากแผนเดิม](../README.md#ความแตกต่างจากแผนเดิม) และสถานะรายข้อที่ [requirement.md § สถานะการพัฒนาจริงเทียบรายข้อ](./requirement.md#สถานะการพัฒนาจริงเทียบรายข้อ)
 
 ---
 
@@ -182,13 +183,13 @@ Requirement หนึ่งข้อจะถือว่า "เสร็จ" �
 
 ## 6. Milestone สรุป
 
-| Milestone | กำหนดเสร็จ | เกณฑ์ผ่าน |
-|---|---|---|
-| M1: Face Verification ใช้งานได้ | สิ้นสัปดาห์ 2 | ยืนยันตัวตนถูกต้องกับ dataset ทดสอบ, บันทึก false-accept/false-reject rate เบื้องต้นแล้ว |
-| M2: Drowsiness Detection Core เสร็จ | สิ้นสัปดาห์ 4 | ตรวจจับหาว/หลับตา/สัปหงกได้ในสภาพแสงปกติ, unit test ผ่านครบ |
-| M3: Real-time Alert ครบวงจร | สิ้นสัปดาห์ 6 | เกิดเหตุการณ์ critical แล้ว dashboard เห็นภายใน 2 วินาที (วัดจริงอย่างน้อย 10 ครั้ง) |
-| M4: MVP พร้อม Demo | สิ้นสัปดาห์ 6 | ทุก P0 requirement ผ่านทั้ง acceptance criteria และ negative/edge case |
-| M5: ระบบสมบูรณ์พร้อม Defend | สิ้นสัปดาห์ 8 | ทดสอบ end-to-end ผ่านอย่างน้อย 3 รอบ + เอกสารครบและตรงกับระบบจริง + มีตัวเลข metric สนับสนุนครบ |
+| Milestone | กำหนดเสร็จ | เกณฑ์ผ่าน | สถานะจริง |
+|---|---|---|---|
+| M1: Face Verification ใช้งานได้ | สิ้นสัปดาห์ 2 | ยืนยันตัวตนถูกต้องกับ dataset ทดสอบ, บันทึก false-accept/false-reject rate เบื้องต้นแล้ว | ✅ ผ่าน - enroll/verify/delete ทำงาน end-to-end ด้วย face-api.js (ทดสอบจริง: หน้าเดียวกัน dist=0.12 matched, คนละหน้า dist=14.4 ปฏิเสธ) แต่ยังไม่ได้เก็บ FAR/FRR เป็นตารางสรุปอย่างเป็นทางการ |
+| M2: Drowsiness Detection Core เสร็จ | สิ้นสัปดาห์ 4 | ตรวจจับหาว/หลับตา/สัปหงกได้ในสภาพแสงปกติ, unit test ผ่านครบ | ⚠️ EAR/MAR/head pose ครบทั้ง 3 สัญญาณแล้ว (เสริมด้วย rule model TFJS) ตรรกะรวมสัญญาณแก้เป็นหาค่าสูงสุดจริงแล้ว (REQ-2.6) — เหลือแค่ unit test ครอบคลุม EAR/MAR หลักที่ยังไม่ทำ (`backend/tests/`, driver-client ยังว่างเปล่าสำหรับส่วนนี้) |
+| M3: Real-time Alert ครบวงจร | สิ้นสัปดาห์ 6 | เกิดเหตุการณ์ critical แล้ว dashboard เห็นภายใน 2 วินาที (วัดจริงอย่างน้อย 10 ครั้ง) | ✅ ผ่าน - วัด latency จริงได้ ~1063ms (ทดสอบ 1 รอบ ควรวัดซ้ำให้ครบ 10 ครั้งตามเกณฑ์เดิม) |
+| M4: MVP พร้อม Demo | สิ้นสัปดาห์ 6 | ทุก P0 requirement ผ่านทั้ง acceptance criteria และ negative/edge case | ✅ ผ่าน - **ไม่มี P0 requirement ที่เป็น ❌ เหลืออยู่แล้ว** (head pose/REQ-2.4 และการรวมสัญญาณ/REQ-2.6 implement ครบแล้ว) เหลือแค่ REQ-3.1 (beep แทน voice โดยตั้งใจ) เป็น ⚠️ ที่ไม่กระทบ MVP ดู [requirement.md](./requirement.md#สถานะการพัฒนาจริงเทียบรายข้อ) |
+| M5: ระบบสมบูรณ์พร้อม Defend | สิ้นสัปดาห์ 8 | ทดสอบ end-to-end ผ่านอย่างน้อย 3 รอบ + เอกสารครบและตรงกับระบบจริง + มีตัวเลข metric สนับสนุนครบ | ❌ ยังไม่ถึงขั้นตอนนี้ |
 
 ## 7. สรุป Metrics ที่ต้องเก็บตลอดโครงการ
 

@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import datetime
 
@@ -14,7 +15,7 @@ from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.deps import require_auth
+from app.core.deps import require_auth, require_operator
 from app.core.security import decode_access_token
 from app.core.ws_manager import control_center_manager, driver_connection_manager
 from app.schemas.event import EventCreate, EventOut
@@ -28,29 +29,43 @@ events_prefix = "/api/events"
 async def post_event(
     payload: EventCreate,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
+    auth: dict = Depends(require_auth),
 ):
+    # ถ้า caller เป็น driver ต้องเป็นเจ้าของทริปเท่านั้น (กันปลอม event ใส่ทริปคนอื่น)
+    # admin/operator บันทึกแทนได้ (caller_driver_id = None)
+    caller_driver_id = None
+    if auth.get("role") == "driver":
+        if not auth.get("driver_id"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="บัญชีนี้ไม่ได้ผูกกับคนขับรายใด",
+            )
+        caller_driver_id = uuid.UUID(auth["driver_id"])
     try:
-        event, trip, driver = create_event(db, payload)
+        event, trip, driver = create_event(db, payload, caller_driver_id)
     except EventError as e:
+        # ownership violation ควรเป็น 403 ไม่ใช่ 400
+        if "ไม่มีสิทธิ์" in str(e):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-    # Broadcast ไปยัง control-center ทุกตัวที่ subscribe อยู่ (REQ-3.2/4.2) — ไม่บล็อก
-    # การตอบ response ของ driver ถ้า broadcast ล้มเหลว (แยก failure domain จาก REQ-5.1)
-    await control_center_manager.broadcast(
-        {
-            "type": "event",
-            "event_id": str(event.id),
-            "trip_id": str(event.trip_id),
-            "driver_id": str(trip.driver_id),
-            "driver_name": driver.name if driver else None,
-            "severity": event.severity,
-            "ear_value": event.ear_value,
-            "mar_value": event.mar_value,
-            "head_pose_value": event.head_pose_value,
-            "created_at": event.created_at,
-        }
-    )
+    # Broadcast ไปยัง control-center ทุกตัวที่ subscribe อยู่ (REQ-3.2/4.2)
+    # ยิงแบบ fire-and-forget (create_task) ไม่ await — เพราะ event ถูก commit ลง DB แล้ว
+    # (REQ-5.1) การส่ง real-time เป็น best-effort ไม่ควรทำให้ driver รอ/ค้างถ้า control-center
+    # ตัวใดตัวหนึ่งช้าหรือ WS ส่งช้า (แยก failure domain)
+    payload_out = {
+        "type": "event",
+        "event_id": str(event.id),
+        "trip_id": str(event.trip_id),
+        "driver_id": str(trip.driver_id),
+        "driver_name": driver.name if driver else None,
+        "severity": event.severity,
+        "ear_value": event.ear_value,
+        "mar_value": event.mar_value,
+        "head_pose_value": event.head_pose_value,
+        "created_at": event.created_at,
+    }
+    asyncio.create_task(control_center_manager.broadcast(payload_out))
     return event
 
 
@@ -62,7 +77,9 @@ def get_events(
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
+    # อ่านประวัติเหตุการณ์ของคนขับรายใดก็ได้ = ต้องเป็น admin/operator เท่านั้น
+    # (กัน driver คนหนึ่งดูเหตุการณ์ของคนขับคนอื่นผ่าน ?driver_id=)
+    _=Depends(require_operator),
 ):
     return query_events(db, driver_id, trip_id, severity, date_from, date_to)
 

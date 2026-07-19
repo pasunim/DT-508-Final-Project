@@ -1,0 +1,74 @@
+# Change Request Log - DriveGuard
+
+**เวอร์ชัน:** 1.0
+**วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
+**เอกสารที่เกี่ยวข้อง:** [README.md](../README.md), [requirement.md](../_Documents/requirement.md), [planning.md](../_Documents/planning.md), [development-plan.md](../_Documents/development-plan.md)
+
+### ประวัติการแก้ไข (Revision History)
+
+| เวอร์ชัน | วันที่ | รายละเอียดการเปลี่ยนแปลง |
+|---|---|---|
+| 1.0 | 19 ก.ค. 2569 | ฉบับร่างแรก - รวบรวม Change Request ทั้งหมดที่เกิดขึ้นจริงระหว่างการพัฒนา โดยย้อนดูจาก git log, git diff (working tree ที่ยังไม่ commit), และตาราง Revision History ใน [requirement.md](../_Documents/requirement.md) |
+
+---
+
+## วัตถุประสงค์ของเอกสาร
+
+เอกสารนี้เป็น **บันทึกคำขอเปลี่ยนแปลง (Change Request Log)** ของโครงการ DriveGuard ใช้บันทึกทุกครั้งที่มีการเปลี่ยนแปลงขอบเขตงาน (scope), สถาปัตยกรรม, หรือพฤติกรรมของระบบ ไปจากแผนเดิมที่วางไว้ใน [BRD.md](../_Documents/BRD.md) / [SRS.md](../_Documents/SRS.md) / [requirement.md](../_Documents/requirement.md) ไม่ว่าจะเป็นการเปลี่ยนแปลงที่ผ่านการอนุมัติแล้วนำไป implement จริง (สถานะ Implemented) หรือที่อนุมัติแล้วแต่ยังไม่ลงมือทำ (สถานะ Approved)
+
+เนื่องจากโครงการนี้เป็นงานเดี่ยว/ทีมเล็กที่ไม่มีระบบ ticket แยกต่างหาก คำขอเปลี่ยนแปลงแต่ละรายการในตารางด้านล่างถูก **สืบย้อนกลับจากหลักฐานจริงในโค้ด** ได้แก่ git commit log, git diff ของไฟล์ที่แก้ไข (รวมถึงงานที่ยังไม่ได้ commit), Alembic migration, และตาราง "ประวัติการแก้ไข" ใน [requirement.md](../_Documents/requirement.md) ไม่มีรายการใดในเอกสารนี้ที่สร้างขึ้นโดยไม่มีหลักฐานอ้างอิง
+
+### วิธีเพิ่ม Change Request ใหม่ในอนาคต
+
+เมื่อมีการเปลี่ยนแปลงขอบเขต/สถาปัตยกรรม/พฤติกรรมระบบครั้งใหม่ ให้เพิ่มแถวใหม่ต่อท้ายตารางหลัก โดย:
+
+1. กำหนดรหัส `CR-` ต่อจากลำดับล่าสุด (ห้ามใช้ซ้ำแม้ CR เดิมจะถูกยกเลิกไปแล้ว)
+2. ระบุ **REQ-ID** ที่เกี่ยวข้องให้ตรงกับ [requirement.md](../_Documents/requirement.md) เพื่อให้ตรวจสอบย้อนกลับได้
+3. ถ้าเปลี่ยนแปลงแล้วกระทบตาราง Revision History ของ requirement.md ด้วย ให้เพิ่มเวอร์ชันใหม่ในเอกสารนั้นพร้อมกัน
+4. สถานะเริ่มต้นคือ `Proposed` → เปลี่ยนเป็น `Approved` เมื่อได้รับความเห็นชอบ → เปลี่ยนเป็น `Implemented` เมื่อ merge/commit จริง (อ้างอิง commit hash ถ้ามี) → หรือ `Rejected`/`Deferred` หากไม่ดำเนินการ
+
+ดูแถวตัวอย่างว่างท้ายตารางประกอบการกรอก
+
+---
+
+## บริบทของ Git History
+
+ระบบมีเพียง 4 commit บน branch `main`:
+
+| Commit | วันที่ | ข้อความ |
+|---|---|---|
+| `fb2c7df` | - | Initial commit |
+| `5d6ed53` | 18 ก.ค. 2569 09:54:13 +0700 | Add initial project documentation (BRD, SRS, requirement, planning) |
+| `e68d946` | 18 ก.ค. 2569 17:23:16 +0700 | feat: add theme management and drowsiness detection features |
+| `bbe3c84` | 18 ก.ค. 2569 17:25:23 +0700 | feat: add rule models API and update .gitignore and requirements |
+
+⚠️ **ข้อสังเกตสำคัญ:** งานส่วนใหญ่ที่เกี่ยวกับ Face Recognition (CR-4) และ Security Hardening (CR-5, CR-6, CR-7) **ยังไม่ถูก commit ลง git** ณ วันที่จัดทำเอกสารนี้ (19 ก.ค. 2569) - สถานะปัจจุบันของไฟล์เหล่านั้นใน `git status` คือ `M` (modified) หรือ `??` (untracked) ทั้งหมด แม้ว่า [requirement.md](../_Documents/requirement.md) จะบันทึกไว้แล้วในตาราง Revision History เป็นเวอร์ชัน 2.6 และ 2.7 ก็ตาม การอ้างอิงเวลาของงานกลุ่มนี้ในตารางด้านล่างจึงใช้ **mtime ของไฟล์** (2026-07-19 14:38-15:34) แทน commit timestamp เพราะยังไม่มี commit ให้อ้างอิง เอกสารนี้จึงมีคอลัมน์ "อ้างอิง" ระบุไว้ชัดเจนว่าแต่ละ CR อิงจาก commit hash หรือ working-tree diff
+
+---
+
+## ตาราง Change Request
+
+| CR-ID | วันที่ | ผู้ร้องขอ | หัวข้อ | รายละเอียด | เหตุผล | ผลกระทบ (ไฟล์/โมดูลที่แก้) | สถานะ | อ้างอิง REQ-ID |
+|---|---|---|---|---|---|---|---|---|
+| CR-1 | 18 ก.ค. 2569 | ทีมพัฒนา (self-scoping) | เปลี่ยนจาก dropdown เลือกคนขับ เป็น driver self-login + admin reset password | เดิมแผนคือให้เลือกคนขับจาก dropdown บนหน้าจอ driver-client โดยไม่มีระบบ login แยกต่อคน เปลี่ยนเป็นให้คนขับ login ด้วยบัญชีตนเอง และให้ admin เป็นผู้ตั้ง/รีเซ็ตรหัสผ่านแทนการให้คนขับ self-service เต็มรูปแบบ | ระบบยืนยันตัวตนด้วยใบหน้า (face verification) และ email service ยังไม่พร้อมใช้งานในช่วงเวลานั้นของแผนงาน จึงต้องมีกลไก login ขั้นต่ำที่ผูกบัญชีกับคนขับแต่ละคนไปก่อน เพื่อไม่ให้ block งานส่วนอื่น | Backend: auth/driver login endpoints; requirement.md เพิ่มหัวข้อ "ฟีเจอร์ที่ทำแล้วแต่อยู่นอกขอบเขต requirement เดิม" (theme switcher, mobile responsive, EAR calibration ถูกบันทึกในรอบเดียวกัน) | Implemented | REQ-1.3, REQ-1.4 |
+| CR-2 | 18 ก.ค. 2569 17:23:16 +0700 (commit `e68d946`) | ทีมพัฒนา | เพิ่ม WebSocket real-time, operator messaging, auto-escalate, theme management, EAR calibration, reporting/export | (1) `WS /api/ws/control-center` สำหรับ push เหตุการณ์แบบ real-time ไปหน้าจอ control-center; (2) `WS /api/ws/driver` + `POST /api/drivers/{id}/message` ให้ operator ส่งข้อความ/เสียงเตือนกลับหาคนขับ, auto-escalate severity warn→critical เมื่อคนขับไม่ตอบสนองเกิน 8 วินาที; (3) Theme switcher (light/dark/system) ทั้ง control-center และ driver-client (`ThemeProvider.tsx`, `ThemeToggle.tsx`, `ThemeInitScript.tsx`); (4) EAR calibration (`useCalibration.ts`) วัด baseline EAR ของคนขับแต่ละคน ~3 วินาทีก่อนเริ่มตรวจจับจริง; (5) เปลี่ยนจากแผน Web Speech API เป็น Web Audio API beep (`beep.ts`); (6) รายงานสรุปสถิติคนขับ + export CSV/PDF (bundle ฟอนต์ Noto Sans Thai) | Real-time เดิมไม่ได้ระบุไว้ชัดใน scope แรกแต่จำเป็นต่อการ demo ให้เห็นการแจ้งเตือนทันที; EAR calibration ลด false positive สำหรับคนขับที่ตาเล็ก/ตาหรี่โดยธรรมชาติ; เปลี่ยนเป็น Web Audio beep เพราะ Web Speech API ควบคุม timing/reliability ยากกว่าและมีปัญหาความเข้ากันได้ข้าม browser; PDF ต้องฝังฟอนต์ไทยเองเพราะทั้ง reportlab และ container บน Render ไม่มีฟอนต์ไทยติดตั้งมาให้ | `backend/app/core/ws_manager.py`, `backend/app/core/deps.py`, `backend/app/schemas/report.py`, `backend/app/services/report_service.py`, `control-center/src/lib/useControlCenterSocket.ts`, `control-center/src/app/reports/page.tsx`, `control-center/src/components/ReportsView.tsx`, `driver-client/src/lib/useDriverMessageSocket.ts`, `driver-client/src/lib/useCalibration.ts`, `driver-client/src/lib/beep.ts`, theme components ทั้งสอง frontend | Implemented | REQ-2.5 (ผ่าน calibration), REQ-3.1, REQ-3.2, REQ-3.3, REQ-3.4, REQ-4.2, REQ-4.4, REQ-5.2, REQ-5.4, REQ-7.1 |
+| CR-3 | 18 ก.ค. 2569 17:25:23 +0700 (commit `bbe3c84`) | ทีมพัฒนา | เพิ่ม Rule Model Management (Teachable Machine / TensorFlow.js) เต็มรูปแบบ | เพิ่มความสามารถให้ admin อัปโหลด/validate/activate/deactivate/ลบโมเดล TensorFlow.js (จาก Google Teachable Machine) ผ่านหน้า `control-center/src/app/rule-models/`; backend เก็บโมเดลเป็น blob ใน PostgreSQL (`model_json`/`weights_bin`) แทนการเก็บเป็นไฟล์บน filesystem; driver-client โหลดโมเดลที่ active มารัน inference คู่ขนานกับ MediaPipe ผ่าน custom TFJS IOHandler ที่แนบ JWT header ได้ (`useRuleModel.ts`); ผลจากโมเดลใช้ "ยกระดับ" severity หนึ่งขั้น ไม่ใช่แทนที่ผลจาก EAR/MAR และจะ fallback ไปใช้ EAR/MAR อย่างเดียวแบบเงียบๆ ถ้าไม่มีโมเดล active หรือโหลดไม่สำเร็จ | Container บน Render (free tier) มี ephemeral disk เก็บไฟล์ถาวรไม่ได้ จึงต้องเก็บโมเดลเป็น blob ใน DB แทน filesystem; `tf.loadLayersModel(url)` แบบ string ธรรมดาไม่รองรับการแนบ custom header จึงต้องเขียน custom IOHandler เองเพื่อแนบ JWT Authorization ตอนโหลดโมเดลจาก endpoint ที่ต้อง auth; ให้โมเดล ML เป็นตัวเสริมไม่ใช่ตัวตัดสินหลัก เพื่อลดความเสี่ยงจากผลผิดพลาดของโมเดลที่ยังไม่ผ่านการทดสอบเทียบเท่า EAR/MAR | Backend: `app/models/rule_model.py`, `app/schemas/rule_model.py`, `app/services/rule_model_service.py`, `app/api/rule_models.py`; Migration `1e25af0182dc_rule_model_store_as_blob_instead_of_...`; Frontend: `control-center/src/app/rule-models/`, `control-center/src/components/RuleModelManager.tsx`, `driver-client/src/lib/useRuleModel.ts`; Endpoints: `GET/POST /api/rule-models`, `POST /api/rule-models/{id}/activate`, `POST /api/rule-models/{id}/deactivate`, `GET /api/rule-models/active/model.json`, `GET /api/rule-models/active/weights.bin` | Implemented | REQ-2.5, REQ-6.1, REQ-6.2, REQ-6.3 |
+| CR-4 | 19 ก.ค. 2569 (mtime cluster 14:38-14:52, ยังไม่ commit) | ทีมพัฒนา | เปลี่ยนไลบรารี Face Recognition จาก DeepFace (server-side, 512 มิติ) เป็น face-api.js (browser-side, 128 มิติ) | เปลี่ยน embedding dimension ของ face recognition ทั้งระบบจาก 512 (แบบที่ DeepFace สร้าง) เป็น 128 (แบบที่ face-api.js สร้าง) รันโมเดล inference ทั้งหมดฝั่ง browser (self-host model weights ที่ `public/face-models/` ทั้ง control-center และ driver-client) แทนที่จะรันฝั่ง server ด้วย DeepFace; เพิ่ม endpoint ใหม่ `POST /{driver_id}/face` (enroll, 201), `DELETE /{driver_id}/face` (204), `POST /{driver_id}/face/verify`; เก็บเฉพาะ embedding vector ใน pgvector ไม่เก็บภาพใบหน้าดิบ; ทดสอบ threshold ระยะห่างแบบ euclidean distance ที่ 0.6 (ค่าที่วัดได้จริง: ใบหน้าเดียวกัน distance ≈ 0.12, ใบหน้าต่างคน distance ≈ 14.4) | face-api.js ใช้ TensorFlow.js อยู่แล้วเหมือนกับที่ใช้ใน Rule Model Management (CR-3) ทำให้ไม่ต้องเพิ่ม dependency ฝั่ง server ที่หนัก (DeepFace ต้องพึ่ง TensorFlow/Keras backend เต็มรูปแบบ เพิ่มขนาด container และเวลา cold start บน Render อย่างมาก) การรันฝั่ง browser ยังช่วยลดภาระ server และตรงกับหลักการ privacy-by-design (REQ-7.3) ที่ไม่ส่งภาพดิบขึ้น server | `backend/app/models/face_embedding.py` (`FACE_EMBEDDING_DIM` 512→128), `backend/alembic/versions/d402fc3f74a5_face_embedding_dim_512_to_128_for_face_.py` (down_revision `1e25af0182dc`, Create Date 2026-07-19 14:39:18), `backend/app/schemas/face_embedding.py`, `backend/app/services/face_embedding_service.py`, `backend/app/services/driver_service.py`, `backend/app/api/drivers.py` (endpoint เพิ่มที่บรรทัด 136, 152, 163), `control-center/src/lib/useFaceRecognition.ts`, `control-center/src/components/FaceCapture.tsx`, `driver-client/src/lib/useFaceRecognition.ts`, `driver-client/src/components/FaceVerifyScreen.tsx`, `control-center/public/face-models/`, `driver-client/public/face-models/` | Implemented (ยังไม่ commit ลง git ณ วันที่จัดทำเอกสาร - ดูหัวข้อ "บริบทของ Git History" ด้านบน) | REQ-1.1, REQ-1.3, REQ-1.5, REQ-7.3 |
+| CR-5 | 19 ก.ค. 2569 15:28 (mtime, ยังไม่ commit) | ทีมพัฒนา (พบระหว่าง security review ก่อนส่งงาน) | ปิดช่องโหว่ IDOR (Insecure Direct Object Reference) ที่ `POST /api/events` | เดิม driver ที่ login แล้วสามารถส่ง event ปลอมเข้าไปผูกกับ `trip_id` ของคนขับคนอื่นได้ (ไม่มีการตรวจสอบว่า trip นั้นเป็นของ caller จริงหรือไม่) แก้โดยเพิ่ม dependency `Depends(require_auth)` และตรวจสอบว่า role เป็น driver ต้องมี `driver_id` ผูกกับ token และต้องตรงกับเจ้าของ trip เท่านั้น มิฉะนั้น raise `403 Forbidden` | ช่องโหว่นี้เปิดให้คนขับปลอมแปลงบันทึกเหตุการณ์ความง่วง/ไม่ง่วง ให้กับทริปของคนขับคนอื่น ซึ่งกระทบความน่าเชื่อถือของข้อมูลที่ใช้ประเมินความปลอดภัยและอาจใช้บิดเบือนสถิติ/รายงานได้ | `backend/app/api/events.py` (เพิ่ม `Depends(require_auth)`, เช็ค role driver ต้องมี `driver_id`, ไม่งั้น 403 พร้อมข้อความ "บัญชีนี้ไม่ได้ผูกกับคนขับรายใด", map ข้อความ error "ไม่มีสิทธิ์" เป็น 403 แทน 400 เดิม); `backend/app/services/event_service.py` (`create_event(db, payload, caller_driver_id=None)` เพิ่มการเช็ค `if caller_driver_id is not None and trip.driver_id != caller_driver_id: raise EventError("ไม่มีสิทธิ์บันทึกเหตุการณ์ลงทริปของคนขับรายอื่น")`) | Implemented (ยังไม่ commit ลง git ณ วันที่จัดทำเอกสาร) | REQ-7.4 |
+| CR-6 | 19 ก.ค. 2569 15:28 (mtime, ยังไม่ commit) | ทีมพัฒนา (พบระหว่าง security review ก่อนส่งงาน) | จำกัดสิทธิ์ `GET /api/events` ให้เฉพาะ operator/admin | เดิม endpoint นี้ใช้ dependency `require_auth` ซึ่งอนุญาตทุก role ที่ login แล้ว ทำให้ driver คนใดก็สามารถดูประวัติเหตุการณ์ของคนขับคนอื่นได้ผ่าน query param `?driver_id=` เปลี่ยน dependency เป็น `require_operator` ซึ่งอนุญาตเฉพาะ role operator และ admin | ประวัติเหตุการณ์ความง่วง/พฤติกรรมขับขี่ของคนขับแต่ละคนถือเป็นข้อมูลที่ละเอียดอ่อน ไม่ควรให้คนขับคนอื่นเข้าถึงข้ามบัญชีกันได้ ต้องจำกัดเฉพาะผู้ที่มีหน้าที่กำกับดูแล (operator/admin) เท่านั้น | `backend/app/api/events.py` (เปลี่ยน dependency จาก `require_auth` เป็น `require_operator`); `backend/app/core/deps.py:45` (`def require_operator(payload: dict = Depends(require_auth)) -> dict` ใช้ร่วมกับ CR อื่นที่ต้องการจำกัดสิทธิ์ operator/admin) | Implemented (ยังไม่ commit ลง git ณ วันที่จัดทำเอกสาร) | REQ-7.4 |
+| CR-7 | 19 ก.ค. 2569 15:25 (mtime, ยังไม่ commit) | ทีมพัฒนา (พบระหว่าง security review ก่อนส่งงาน) | เพิ่ม fail-closed startup check สำหรับ `JWT_SECRET` เริ่มต้น | เพิ่มค่าคงที่ `_DEV_JWT_SECRET = "dev-only-secret-change-me-in-production"` และ setting field `environment: str = "development"` เมื่อโหลด module: ถ้า `settings.environment == "production"` และ `settings.jwt_secret == _DEV_JWT_SECRET` ให้ raise `RuntimeError` ทันที พร้อมข้อความภาษาไทยอธิบายสาเหตุและวิธีแก้ ป้องกันการ deploy จริงโดยลืมเปลี่ยนค่า secret เริ่มต้น | หากลืมตั้งค่า `JWT_SECRET` เป็นค่าจริงก่อน deploy production ผู้ไม่หวังดีที่รู้ค่า default (เช่นจากโค้ด open source นี้เอง) จะสามารถปลอม JWT token เป็น admin ได้ทันที ถือเป็นช่องโหว่ระดับวิกฤต จึงเลือกออกแบบให้ระบบ "fail-closed" คือปฏิเสธการ start server เลยแทนที่จะปล่อยให้รันต่อแบบไม่ปลอดภัย | `backend/app/core/config.py` (เพิ่ม `_DEV_JWT_SECRET`, `environment` field, และ startup check ที่ raise `RuntimeError` พร้อมข้อความ "JWT_SECRET ยังเป็นค่า dev เริ่มต้นแต่ ENVIRONMENT=production — ต้องตั้ง JWT_SECRET เป็นค่าลับจริงก่อน deploy (ไม่งั้นใครก็ปลอม token admin ได้)") | Implemented (ยังไม่ commit ลง git ณ วันที่จัดทำเอกสาร) | REQ-7.4 |
+| — | — | — | **ตัวอย่างแถวว่างสำหรับ CR ใหม่** | อธิบายรายละเอียดการเปลี่ยนแปลงที่ร้องขอ (ก่อน-หลัง) | อธิบายเหตุผล/แรงจูงใจที่ต้องเปลี่ยน | ระบุไฟล์/โมดูล/endpoint ที่ถูกแก้ไขจริงหรือคาดว่าจะถูกแก้ไข | Proposed / Approved / Implemented / Rejected / Deferred | REQ-X.X |
+
+---
+
+## รายการที่พิจารณาแล้วแต่ยังไม่ดำเนินการ (Deferred / Not Implemented)
+
+รายการต่อไปนี้ **ไม่ใช่ Change Request ที่อนุมัติแล้วรอ implement** แต่เป็นขอบเขตเดิมที่ยังไม่เสร็จ บันทึกไว้ที่นี่เพื่อความครบถ้วนและเพื่อแยกให้ชัดจากการเปลี่ยนแปลงขอบเขตจริง (ดูรายละเอียดเพิ่มที่ [requirement.md § สถานะการพัฒนาจริงเทียบรายข้อ](../_Documents/requirement.md#สถานะการพัฒนาจริงเทียบรายข้อ)):
+
+| หัวข้อ | สถานะ | หมายเหตุ |
+|---|---|---|
+| Head pose detection | ❌ ยังไม่ implement | ฟิลด์ `head_pose_value` มีอยู่ในฐานข้อมูลแต่ไม่เคยถูกเขียนค่า เป็นสาเหตุหลักที่ milestone MVP (M4) ยังไม่ผ่านตาม [planning.md](../_Documents/planning.md) |
+| Liveness check / anti-spoofing | ❌ ยังไม่ implement | ระบบยืนยันใบหน้ายังไม่สามารถแยกภาพถ่าย/วิดีโอปลอมจากใบหน้าจริงได้ |
+| Docker Compose สำหรับ local dev (Postgres + pgvector) | ✅ เสร็จ | มี `docker-compose.yml` (pgvector pg18 + backend + named volume `driveguard_pgdata`) — `docker compose up` ได้ระบบครบ ข้อมูล persist ข้าม down/up (ทดสอบจริง); production ยังใช้ Neon (hosted Postgres) แทน service db นี้ |
+
+⚠️ **ข้อจำกัดของเอกสารนี้:** ไม่มีการทดสอบ load/stress test หรือ unit test ครอบคลุมเฉพาะ CR-5/CR-6/CR-7 (security hardening) แยกต่างหากในโครงการนี้ ณ เวลาที่จัดทำเอกสาร - การยืนยันว่าแก้ไขถูกต้องอ้างอิงจากการอ่าน diff และ manual verification เท่านั้น หากมีการเพิ่ม automated test สำหรับกรณีเหล่านี้ในอนาคต ควรอัปเดตอ้างอิงไว้ในคอลัมน์ "ผลกระทบ" ของ CR ที่เกี่ยวข้อง และควรพิจารณาเพิ่มไว้ใน [test-plan.md](../_Documents/test-plan.md) ด้วย

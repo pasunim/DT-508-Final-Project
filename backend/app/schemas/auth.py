@@ -12,3 +12,5 @@ class LoginResponse(BaseModel):
     role: str
     email: str
     driver_id: str | None = None
+    # ชื่อคนขับ (ถ้าเป็นบัญชี driver) เพื่อแสดงชื่อจริงแทนอีเมลใน driver-client
+    driver_name: str | None = None

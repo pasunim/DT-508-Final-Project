@@ -79,6 +79,7 @@ export type Driver = {
   license_no: string;
   consent_given_at: string | null;
   email: string | null;
+  has_face_embedding: boolean;
 };
 
 export async function fetchDrivers(): Promise<Driver[]> {
@@ -131,6 +132,58 @@ export async function resetDriverPassword(
   return res.json();
 }
 
+// ---- Rule Models (REQ-6.1-6.3) ----
+export type RuleModelInfo = {
+  id: string;
+  name: string;
+  is_active: boolean;
+  created_at: string;
+};
+
+export async function fetchRuleModels(): Promise<RuleModelInfo[]> {
+  const res = await authFetch("/api/rule-models");
+  if (!res.ok) throw new Error(await parseError(res, "ดึงรายชื่อโมเดลไม่สำเร็จ"));
+  return res.json();
+}
+
+export async function uploadRuleModel(
+  name: string,
+  modelJsonFile: File,
+  weightsFile: File,
+): Promise<RuleModelInfo> {
+  const form = new FormData();
+  form.append("name", name);
+  form.append("model_json", modelJsonFile);
+  form.append("weights", weightsFile);
+  const token = getToken();
+  const headers = new Headers();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const res = await fetch(`${API_URL}/api/rule-models`, {
+    method: "POST",
+    headers,
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res, "อัปโหลดโมเดลไม่สำเร็จ"));
+  return res.json();
+}
+
+export async function activateRuleModel(id: string): Promise<RuleModelInfo> {
+  const res = await authFetch(`/api/rule-models/${id}/activate`, { method: "POST" });
+  if (!res.ok) throw new Error(await parseError(res, "เปิดใช้งานโมเดลไม่สำเร็จ"));
+  return res.json();
+}
+
+export async function deactivateRuleModel(id: string): Promise<RuleModelInfo> {
+  const res = await authFetch(`/api/rule-models/${id}/deactivate`, { method: "POST" });
+  if (!res.ok) throw new Error(await parseError(res, "ปิดใช้งานโมเดลไม่สำเร็จ"));
+  return res.json();
+}
+
+export async function deleteRuleModel(id: string): Promise<void> {
+  const res = await authFetch(`/api/rule-models/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await parseError(res, "ลบโมเดลไม่สำเร็จ"));
+}
+
 // ---- Reports (REQ-5.2/5.4) ----
 export type DriverSummary = {
   driver_id: string;
@@ -166,6 +219,20 @@ export function downloadEventsCsv(): Promise<void> {
 
 export function downloadDriverSummaryPdf(): Promise<void> {
   return downloadFile("/api/reports/drivers/summary.pdf", "driveguard-driver-summary.pdf");
+}
+
+// ---- Face Recognition (REQ-1.1/1.3/1.5) ----
+export async function enrollFace(driverId: string, embedding: number[]): Promise<void> {
+  const res = await authFetch(`/api/drivers/${driverId}/face`, {
+    method: "POST",
+    body: JSON.stringify({ embedding }),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "ลงทะเบียนใบหน้าไม่สำเร็จ"));
+}
+
+export async function deleteFaceEmbedding(driverId: string): Promise<void> {
+  const res = await authFetch(`/api/drivers/${driverId}/face`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await parseError(res, "ลบข้อมูลใบหน้าไม่สำเร็จ"));
 }
 
 export async function sendMessageToDriver(
