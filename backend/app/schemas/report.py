@@ -1,3 +1,4 @@
+import datetime as dt
 import uuid
 
 from pydantic import BaseModel
@@ -13,3 +14,22 @@ class DriverSummary(BaseModel):
     watch_count: int
     warn_count: int
     critical_count: int
+
+
+class DailyDriverStat(BaseModel):
+    """สรุปสถิติรายคนขับต่อวัน (สำหรับดูประวัติย้อนหลัง/เทียบวันต่อวัน)"""
+
+    date: dt.date
+    trip_count: int
+    event_count: int
+    watch_count: int
+    warn_count: int
+    critical_count: int
+
+
+class DriverHistory(BaseModel):
+    """ประวัติรายวันของคนขับหนึ่งคน ย้อนหลังตามช่วงวันที่ที่ระบุ"""
+
+    driver_id: uuid.UUID
+    driver_name: str
+    days: list[DailyDriverStat]

@@ -21,6 +21,19 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24  # 24 ชั่วโมง
 
+    # Database connection pool — ปรับเผื่อ concurrency (เป้าหมาย ~20 users, scale up ได้)
+    # pool_size = connection ที่เปิดค้างไว้, max_overflow = เปิดเพิ่มชั่วคราวเมื่อ burst
+    # รวม pool_size + max_overflow = จำนวน connection สูงสุดต่อ 1 process
+    # (Neon free tier limit ~100 connection, ค่านี้ปลอดภัยและเผื่อ scale หลาย worker/instance ได้)
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout: int = 30  # วินาทีที่รอ connection ว่างก่อน error (กันค้างถาวรตอน pool เต็ม)
+
+    # Redis — ใช้เป็น pub/sub backplane ให้ WebSocket broadcast ทำงานข้าม worker/instance ได้
+    # (ตอนนี้ UVICORN_WORKERS=1 ยังไม่จำเป็นต้องมี Redis แต่เตรียมไว้เผื่อ scale เกิน 1 worker/instance
+    # โดยไม่ต้องแก้โค้ดใหม่ตอนนั้น) None = ปิดใช้งาน Redis (fallback เป็น local-only แบบเดิม)
+    redis_url: str | None = None
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

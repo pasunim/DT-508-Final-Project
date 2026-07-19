@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -11,8 +13,21 @@ from app.api.rule_models import router as rule_models_router
 from app.api.trips import router as trips_router
 from app.core.config import settings
 from app.core.db import get_db
+from app.core.ws_manager import control_center_manager, driver_connection_manager
 
-app = FastAPI(title="DriveGuard API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # เริ่ม background listener ฟัง Redis pub/sub (no-op ถ้าไม่ได้ตั้ง REDIS_URL —
+    # ระบบยังทำงานแบบ local-only WebSocket เหมือนเดิมได้)
+    await control_center_manager.start()
+    await driver_connection_manager.start()
+    yield
+    await control_center_manager.stop()
+    await driver_connection_manager.stop()
+
+
+app = FastAPI(title="DriveGuard API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

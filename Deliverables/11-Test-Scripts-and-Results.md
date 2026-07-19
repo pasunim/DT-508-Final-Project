@@ -1,14 +1,21 @@
 # Test Scripts and Test Results (Unit / SIT / Stress / UAT / Device Integration) - DriveGuard
 
-**เวอร์ชัน:** 1.0
+**เวอร์ชัน:** 2.0
 **วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [test-plan.md](../_Documents/test-plan.md), [requirement.md](../_Documents/requirement.md), [SRS.md](../_Documents/SRS.md), [deployment.md](../_Documents/deployment.md), [README.md](../README.md)
+
+### ประวัติการแก้ไข (Revision History)
+
+| เวอร์ชัน | วันที่ | รายละเอียดการเปลี่ยนแปลง |
+|---|---|---|
+| 1.0 | 19 ก.ค. 2569 | ฉบับแรก — ณ ตอนนั้นยังไม่มี automated test suite ใดๆ ในโปรเจกต์ (`backend/tests/` ว่างเปล่า, ไม่มี test tooling ใน frontend ทั้งสองแอป) |
+| 2.0 | 19 ก.ค. 2569 | **เพิ่ม automated test suite ครบ 94 เคส** ทั่วทั้ง stack (52 pytest backend + 26 Vitest frontend unit + 16 Playwright E2E) — เขียนหัวข้อ 1 (Unit Test) ใหม่ทั้งหมดให้ตรงกับความเป็นจริง, เพิ่มหัวข้อ 1A (E2E/Integration Test อัตโนมัติ) ใหม่, และปรับตารางสรุป/gap summary ให้สะท้อนสถานะปัจจุบัน **โดยไม่ลบผลทดสอบ manual/SIT/UAT/Device Integration เดิม** — ยังคงเป็น complementary section ควบคู่กัน |
 
 ---
 
 ## วัตถุประสงค์และวิธีอ่านเอกสารนี้
 
-[test-plan.md](../_Documents/test-plan.md) (v1.1) มี Test Scenario (SC-01 ถึง SC-09) และ Test Case (~60 เคส แบ่งเป็น 7 กลุ่มตามหมวด requirement) อยู่แล้ว แต่จัดโครงสร้างตาม **หมวด requirement** ไม่ได้จัดตาม **ระดับการทดสอบ (test level)** ตามที่หลักสูตรกำหนด (Unit / SIT / Stress / UAT / Device Integration)
+[test-plan.md](../_Documents/test-plan.md) (v1.3) มี Test Scenario (SC-01 ถึง SC-09) และ Test Case (~60 เคส แบ่งเป็น 7 กลุ่มตามหมวด requirement) อยู่แล้ว แต่จัดโครงสร้างตาม **หมวด requirement** ไม่ได้จัดตาม **ระดับการทดสอบ (test level)** ตามที่หลักสูตรกำหนด (Unit / SIT / Stress / UAT / Device Integration)
 
 เอกสารนี้จึงทำหน้าที่ **จัดกลุ่มใหม่ (re-slice) และเพิ่มตาราง "ผลทดสอบ" (results template)** ให้ครบ 5 ระดับ โดย:
 
@@ -20,7 +27,8 @@
 
 | ระดับ | มีสคริปต์ครบหรือไม่ | ผลทดสอบ (ณ วันที่เขียนเอกสาร) |
 |---|---|---|
-| 1. Unit Test | ⚠️ มีบางส่วน (ตรรกะ escalation มี unit test จริง) ส่วน pure-logic function อื่นยังไม่มี | ⚠️ ไม่มี automated suite ให้รัน — ดู § 1 |
+| 1. Unit Test | ✅ Backend (pytest, 52 tests ใน `backend/tests/`) และ driver-client (Vitest, 26 tests ใน `src/lib/*.test.ts`) มี automated suite จริงแล้ว — control-center ยังไม่มี test tooling | ✅ รันได้จริงผ่าน `pytest` (backend) และ `npm test` (driver-client) — ดู § 1 |
+| 1A. E2E (Playwright) | ✅ 16 tests ใน `e2e/tests/` ครอบคลุม login ทั้ง 3 role, operator dashboard, จัดการคนขับ, export reports, driver-client ready screen — ไม่ครอบคลุมกล้อง/face-verify/liveness/drowsiness UI โดยตั้งใจ | ✅ รันได้จริงผ่าน `npx playwright test` — ดู § 1A |
 | 2. System Integration Test (SIT) | ✅ ครบ 9 scenario (อ้างอิง test-plan.md § 4) | 🔲 ยังไม่มีบันทึกผลอย่างเป็นทางการ — ต้องกรอก |
 | 3. Stress Test | ✅ มีแผน/สคริปต์ที่เขียนใหม่ในเอกสารนี้ | ⚠️ **ยังไม่ได้ทดสอบ** — ดู § 3 |
 | 4. UAT | ✅ ครบ (ดึงจาก TC end-user-facing) | 🔲 ยังไม่มีบันทึกผลอย่างเป็นทางการ — ต้องกรอก |
@@ -31,6 +39,7 @@
 ## สารบัญ
 
 - [1. Unit Test](#1-unit-test)
+- [1A. E2E / Integration Test อัตโนมัติ (Playwright)](#1a-e2e--integration-test-อัตโนมัติ-playwright-e2e)
 - [2. System Integration Test (SIT)](#2-system-integration-test-sit)
 - [3. Stress Test](#3-stress-test)
 - [4. User Acceptance Test (UAT)](#4-user-acceptance-test-uat)
@@ -45,19 +54,19 @@
 
 | ส่วนของระบบ | สถานะ | หลักฐาน |
 |---|---|---|
-| `backend/tests/` | ❌ **ว่างเปล่า** — โฟลเดอร์มีอยู่แต่ไม่มีไฟล์ทดสอบเลย (`find backend/tests -type f` คืนค่าว่าง ไม่มี `conftest.py`, ไม่มี `test_*.py`) | ยืนยันตรงกับ [requirement.md § ช่องว่างที่ควรทราบเพิ่มเติม](../_Documents/requirement.md) และ [10-Other-Technical-Documents.md](./10-Other-Technical-Documents.md) ที่ระบุ "Unit test ของ backend (`backend/tests/`) ยังว่างเปล่า" |
-| `backend/requirements.txt` | ❌ ไม่มี test framework ใดๆ | `grep -iE "pytest|test" backend/requirements.txt` ไม่พบผลลัพธ์ — ไม่มี pytest ติดตั้งไว้เลย |
-| `driver-client/src` | ❌ ไม่มีไฟล์ `*.test.ts`/`*.test.tsx`/`*.spec.*` แม้แต่ไฟล์เดียว | `package.json` scripts มีแค่ `dev`, `build`, `start`, `lint` — ไม่มี `test` script; devDependencies ไม่มี Jest/Vitest/Playwright/Testing-Library |
+| `backend/tests/` | ✅ **มีไฟล์ทดสอบจริงแล้ว** — `conftest.py` + `test_auth.py`, `test_authz.py`, `test_face_recognition.py`, `test_reports_export.py`, `test_rule_models.py`, `test_trips_and_events.py` รวม 52 pytest tests, กำหนดค่าผ่าน `backend/pytest.ini` (`asyncio_mode = auto`) | ดู [test-plan.md § 2.1](../_Documents/test-plan.md#21-สภาพแวดล้อมทดสอบอัตโนมัติ-backend-pytest) |
+| `backend/pytest.ini` | ✅ มีไฟล์ config ของ pytest แล้ว (`asyncio_mode = auto`, `testpaths = tests`, `pythonpath = .`) | รันด้วย `pytest` จาก `backend/` — ดู [test-plan.md § 2.1](../_Documents/test-plan.md#21-สภาพแวดล้อมทดสอบอัตโนมัติ-backend-pytest) |
+| `driver-client/src` | ✅ มีไฟล์ `src/lib/drowsiness.test.ts` (18 tests) และ `src/lib/eventQueue.test.ts` (8 tests) รวม 26 tests | `driver-client/vitest.config.ts` ตั้ง `test.environment = "jsdom"`, `test.include = ["src/**/*.test.ts", "src/**/*.test.tsx"]`; `package.json` scripts มี `test` (`vitest run`) และ `test:watch` (`vitest`); devDependencies มี `vitest`, `@vitejs/plugin-react`, `jsdom` |
 | `control-center/src` | ❌ ไม่มีไฟล์ `*.test.ts`/`*.test.tsx`/`*.spec.*` เช่นกัน | เหมือนข้างบน — `package.json` เหมือนกันทุกประการ ไม่มี test tooling |
 | ตรรกะ escalation (REQ-3.4) | ✅ **มี unit test จริงบันทึกไว้เป็นหลักฐานเชิงพฤติกรรม** (แต่ไม่ใช่ automated suite ที่รันซ้ำได้ในโค้ด) | [requirement.md § REQ-3.4](../_Documents/requirement.md) ระบุว่า "ตรวจสอบ logic ด้วย unit test แยก (t+0s/t+5s/t+8s/severity=normal)" — เคสเดียวกันปรากฏใน [test-plan.md § TC-3.4-01/TC-3.4-02](../_Documents/test-plan.md) ด้วย |
 
-**สรุปสถานะ:** ⚠️ **ในโปรเจกต์นี้ไม่มี automated unit test suite ที่รันได้จริง (`pytest`/`npm test`) ทั้งฝั่ง backend และฝั่ง frontend ทั้งสองแอปเลย** เคสเดียวที่มีหลักฐานว่าเคยตรวจสอบระดับ unit จริง (t+0s/t+5s/t+8s สำหรับ escalation logic) ก็เป็นการตรวจสอบแบบ manual/ad-hoc ที่บันทึกผลไว้ใน requirement.md ไม่ใช่ไฟล์ทดสอบอัตโนมัติที่อยู่ในโครงสร้างโค้ด นี่คือช่องว่างที่ต้องระบุไว้อย่างชัดเจน ไม่ใช่ปิดบังหรือสมมติว่ามี — ทีมพัฒนาควร treat เป็น backlog item ก่อน production
+**สรุปสถานะ:** ✅ **ปัจจุบันมี automated unit/integration test suite ที่รันได้จริงแล้วทั้งฝั่ง backend (`pytest`, 52 tests ใน `backend/tests/`) และฝั่ง driver-client (`npm test` / `vitest run`, 26 tests ใน `src/lib/*.test.ts` รวม escalation logic `shouldEscalateNoResponse()` และ `classify()`)** — ส่วนที่ยังไม่มี test tooling คือ `control-center/src` เท่านั้น ซึ่งยังไม่มีไฟล์ `*.test.ts`/`*.test.tsx` หรือ test script ใน `package.json`
 
 ### 1.2 Unit Test Script ที่ควรเขียน (script-to-implement)
 
 ฟังก์ชัน pure-logic ต่อไปนี้เหมาะสมที่สุดสำหรับ unit test เพราะไม่ต้องพึ่งกล้อง/DB/network — รับ input คำนวณแล้วคืนค่าตรงๆ ทดสอบด้วย Jest/Vitest ได้ทันที (ยังไม่มี test runnerติดตั้งในโปรเจกต์ ต้องเพิ่ม devDependency ก่อน) ที่มาของ signature อ้างอิงจาก `driver-client/src/lib/drowsiness.ts` โดยตรง
 
-**หมายเหตุสถานะ:** ตารางด้านล่างทั้งหมดเป็น **script ที่ควรมี (to-implement)** — โค้ดที่ทดสอบ (`classify()`, `shouldEscalateNoResponse()`, `computeEAR()`/`computeMAR()`) มีอยู่จริงในโปรเจกต์แล้ว แต่ไฟล์ test ที่เรียกใช้ยังไม่มี
+**หมายเหตุสถานะ:** ตารางด้านล่างเดิมเขียนเป็น **script ที่ควรมี (to-implement)** — ปัจจุบัน `classify()` และ `shouldEscalateNoResponse()` มี test จริงแล้วใน `driver-client/src/lib/drowsiness.test.ts` (18 tests รวมอยู่ใน 26 tests ของ Vitest suite ทั้งหมด) ตารางด้านล่างจึงควรอ่านเป็นข้อมูลอ้างอิง case design ไม่ใช่ backlog ที่ยังไม่มีไฟล์ทดสอบเรียกใช้อีกต่อไป (ยกเว้น `computeEAR()`/`computeMAR()` โดยตรง ซึ่งควรตรวจสอบว่ามี test แยกครอบคลุมหรือไม่)
 
 #### 1.2.1 `shouldEscalateNoResponse()` — REQ-3.4 (มีหลักฐานว่าเคยตรวจสอบ manual ตามที่กล่าวใน § 1.1)
 
@@ -99,9 +108,66 @@
 
 | ส่วน | เครื่องมือที่แนะนำ | เหตุผล |
 |---|---|---|
-| `backend/` | `pytest` + `pytest-asyncio` (FastAPI เป็น async) | เพิ่มใน `requirements.txt`, ทดสอบ service layer เช่น `face_embedding_service.py`, `rule_model_service.py` โดย mock DB session |
-| `driver-client/` | `vitest` (เข้ากับ Next.js/TypeScript ได้เร็วกว่า Jest config) | ทดสอบ `drowsiness.ts` ตามตาราง § 1.2 ได้ทันทีเพราะเป็น pure function ไม่ต้อง mock DOM/กล้อง |
+| `backend/` | ✅ ติดตั้งแล้ว (`backend/pytest.ini`, `backend/tests/`) | ครอบคลุม service layer แล้วผ่าน `test_auth.py`, `test_authz.py`, `test_face_recognition.py`, `test_reports_export.py`, `test_rule_models.py`, `test_trips_and_events.py` |
+| `driver-client/` | ✅ ติดตั้งแล้ว (`driver-client/vitest.config.ts`) | ครอบคลุม `drowsiness.ts` และ `eventQueue.ts` แล้วผ่าน `drowsiness.test.ts`/`eventQueue.test.ts` |
 | `control-center/` | `vitest` + `@testing-library/react` (ถ้าต้องทดสอบ component ด้วย) | ปัจจุบันยังไม่มี test แม้แต่ระดับ utility function |
+
+### 1.4 pytest ครอบคลุมอะไรบ้าง (52 tests, 6 ไฟล์)
+
+ต่างจาก unit test ระดับ pure-function ใน § 1.2 (ที่ทดสอบ logic ฝั่ง client แบบไม่พึ่ง DB) กลุ่มนี้เป็น **backend test ที่รันจริงกับฐานข้อมูล PostgreSQL+pgvector แยกต่างหากสำหรับทดสอบ** (isolated test database, ไม่ใช่ DB ที่ใช้ dev/demo) — ใช้ **transaction rollback ต่อเทส** (`conftest.py`: เปิด transaction ก่อนแต่ละเทส แล้ว rollback ทิ้งหลังจบเทสเสมอ) ทำให้แต่ละเทสไม่รบกวนกันและรันซ้ำได้เรื่อยๆ โดยไม่ต้อง reset ฐานข้อมูลเอง
+
+| ไฟล์ | จำนวนเทส | ขอบเขตที่ครอบคลุม |
+|---|---|---|
+| `test_auth.py` | 6 | login สำเร็จ/ไม่สำเร็จ, generic error message กัน user enumeration, JWT payload (`sub`/`role`/`driver_id`) |
+| `test_authz.py` | 10 | **IDOR/authorization regression** — ครอบคลุม CR-5/CR-6 (ดู [01-Change-Request-Log.md](./01-Change-Request-Log.md)) โดยตรง: driver ปลอม `trip_id`/`driver_id` ของคนอื่นไม่ได้, `GET /api/events` บล็อค role driver, ownership check ของ `GET /drivers/{id}` และ `face/verify` |
+| `test_face_recognition.py` | 8 | enroll/verify/delete face embedding ผ่าน euclidean distance matching (threshold 0.6), ความยาว embedding ต้องตรง 128 มิติเป๊ะ, 404 เมื่อไม่มีข้อมูลใบหน้า |
+| `test_reports_export.py` | 13 | CSV/PDF export, `GET /api/reports/drivers/summary`, filter ของ `GET /api/events` |
+| `test_rule_models.py` | 7 | upload/activate/deactivate/delete rule model, validation ขนาดไฟล์/รูปแบบ JSON, มี active ได้ทีละ 1 |
+| `test_trips_and_events.py` | 8 | trip lifecycle (start/resume/end), event validation (severity enum, ownership) |
+
+**วิธีรัน:** `cd backend && pytest` (ต้องตั้งค่า test database แยกก่อน ดูรายละเอียดที่ [test-plan.md § 2.1](../_Documents/test-plan.md#21-สภาพแวดล้อมทดสอบอัตโนมัติ-backend-pytest))
+
+---
+
+## 1A. E2E / Integration Test อัตโนมัติ (Playwright, `e2e/`)
+
+นอกจาก unit test (§ 1) แล้ว โปรเจกต์นี้ยังมี **automated end-to-end test suite แยกต่างหาก** ใน `e2e/` ที่ root ของ monorepo ใช้ Playwright ขับเบราว์เซอร์จริงคุยกับ `driver-client`/`control-center`/`backend` ที่รันอยู่จริง (ไม่ mock) — เป็นระดับที่ใกล้เคียง SIT (§ 2) มากที่สุดในบรรดา automated test ทั้งหมด แต่ต่างจาก SIT ใน § 2 ตรงที่ **รันซ้ำได้อัตโนมัติแบบไม่ต้องมีคนกดตามสคริปต์เอง** ไม่ใช่ template ผลทดสอบว่างที่ต้องกรอกมือ
+
+### 1A.1 ขอบเขตที่ครอบคลุม (16 tests, 3 spec files)
+
+| Spec file | จำนวนเทส | ครอบคลุม |
+|---|---|---|
+| `e2e/tests/control-center/auth.spec.ts` | 5 | admin/operator login สำเร็จ, รหัสผ่านผิดแสดง error, ไม่ login แล้วเข้าหน้า dashboard ถูก redirect ไป `/login`, logout เคลียร์ session |
+| `e2e/tests/control-center/dashboard.spec.ts` | 6 | driver grid แสดงคนขับที่ seed ไว้, หน้าจัดการคนขับแสดงตารางถูกต้อง, หน้า reports โหลดข้อมูลสรุป + export CSV/PDF สำเร็จ, คลิกการ์ดคนขับนำไปหน้ารายละเอียด, non-admin เข้าถึงหน้าจัดการคนขับผ่าน direct nav ไม่ได้ (data-leak regression หลัง logout) |
+| `e2e/tests/driver-client/auth.spec.ts` | 5 | driver login แล้วถึงหน้า ready screen, บัญชี admin ถูกปฏิเสธบน driver-client (role check), รหัสผ่านผิดแสดง error, session คงอยู่ข้าม reload โดยไม่ต้องผ่าน camera flow ใหม่, logout กลับสู่ฟอร์ม login |
+
+### 1A.2 ขอบเขตที่ไม่ครอบคลุม (โดยตั้งใจ — ไม่ใช่ตกหล่น)
+
+⚠️ **E2E suite นี้ไม่แตะฟีเจอร์ที่ต้องใช้กล้องจริงเลย** — flow การยืนยันใบหน้า (`FaceVerifyScreen.tsx`, `FaceCapture.tsx`), liveness check, และการตรวจจับความง่วง (EAR/MAR/head-pose แบบ real-time ผ่าน mediapipe) **ยังคงเป็น manual test เท่านั้น** (ดู § 5 Device/Hardware Integration Test) นี่คือ **การตัดสินใจกำหนดขอบเขตที่ตกลงไว้แล้ว ไม่ใช่ช่องว่างที่ตกหล่นโดยไม่ตั้งใจ** เพราะ:
+
+- Playwright ควบคุมกล้องจริงของเครื่องไม่ได้ (ไม่มี live video stream ให้ป้อน `getUserMedia`)
+- การ mock กล้องจะทดสอบได้แค่ error-handling path ไม่ใช่พฤติกรรมตรวจจับความง่วงจริงที่เป็นแก่นของระบบ (REQ-2.x) ซึ่งต้องอาศัยฮาร์ดแวร์กล้อง/แสง/ใบหน้าจริงตามที่ระบุไว้แล้วใน § 5
+
+### 1A.3 วิธีรัน
+
+```bash
+cd e2e
+npm install
+npx playwright test
+```
+
+ต้องรัน `backend` (`localhost:8000`), `driver-client` (`localhost:3000`), และ `control-center` (`localhost:3002`) พร้อมข้อมูล seed ไว้ก่อนรัน — ดู `e2e/global-setup.ts` และ `e2e/playwright.config.ts` สำหรับรายละเอียด environment ที่ต้องเตรียม
+
+### 1A.4 สรุปจำนวน automated test รวมทั้ง stack
+
+| ระดับ | เครื่องมือ | จำนวนเทส | ตำแหน่งไฟล์ |
+|---|---|---|---|
+| Backend unit/integration | pytest | 52 | `backend/tests/` |
+| Frontend unit (pure logic) | Vitest | 26 | `driver-client/src/lib/*.test.ts` |
+| E2E (browser, cross-service) | Playwright | 16 | `e2e/tests/` |
+| **รวม** | | **94** | |
+
+**หมายเหตุสำคัญ:** ตัวเลข 94 นี้เป็น automated test ที่รันซ้ำได้จริงผ่านคำสั่งเดียว (`pytest`, `npm test`, `npx playwright test`) — **ไม่ใช่** ตัวแทนของ SIT/UAT/Device Integration Test ใน § 2/4/5 ที่ยังคงเป็น template ผลทดสอบว่างสำหรับ manual sign-off เอกสารนี้ตั้งใจแยกสองกลุ่มนี้ให้ชัดเจนเสมอ ไม่ปะปนกันว่า "มี automated test แล้ว" กับ "ผ่าน SIT/UAT อย่างเป็นทางการแล้ว" เป็นเรื่องเดียวกัน — automated suite ลด risk เชิง regression ระหว่างพัฒนา แต่ไม่ทดแทนการ sign-off โดยผู้ใช้จริง/ผู้ทดสอบที่กำหนดไว้ใน § 4 (UAT)
 
 ---
 
@@ -252,10 +318,12 @@ UAT ในเอกสารนี้ดึงจาก flow ที่ผู้�
 
 | ช่องว่าง | ระดับผลกระทบ | ข้อเสนอแนะ |
 |---|---|---|
-| ⚠️ ไม่มี automated unit test suite เลยในทั้ง 3 ส่วนของระบบ (`backend/tests/` ว่างเปล่า, ไม่มี test tooling ใน `package.json` ทั้งสองแอป frontend) | สูง — ไม่มีเครือข่ายความปลอดภัย (safety net) เวลาแก้โค้ดว่าทำให้ตรรกะเดิมพังหรือไม่ โดยเฉพาะ `classify()`/`shouldEscalateNoResponse()` ที่เป็นแกนหลักของ REQ-2.6/REQ-3.4 | ติดตั้ง `vitest` (frontend) และ `pytest` (backend) แล้ว implement ตารางใน § 1.2 เป็นไฟล์ทดสอบจริงก่อน sprint ถัดไป |
+| ⚠️ ไม่มี automated unit test suite ใน `control-center/src` (ต่างจาก backend และ driver-client ที่มีแล้ว — `backend/tests/` 52 pytest tests, `driver-client/src/lib/*.test.ts` 26 Vitest tests) — บางส่วนของหน้า control-center มี E2E coverage ทางอ้อมผ่าน `e2e/tests/control-center/*.spec.ts` (§ 1A) แต่ไม่ใช่ unit test ระดับ component/function | ปานกลาง — component-level ของ control-center (เช่น `DriverManager.tsx`, `RuleModelManager.tsx`) ยังไม่มี unit test safety net แต่ core detection logic (`classify()`/`shouldEscalateNoResponse()`) มี test คุ้มครองแล้ว และ flow หลักของ control-center มี E2E คุ้มครองบางส่วน | ติดตั้ง `vitest` + `@testing-library/react` ใน `control-center/` เพื่อปิดช่องว่าง unit-test ที่เหลือ |
+| ⚠️ E2E suite (`e2e/`) ไม่ครอบคลุมกล้อง/face-verify/liveness/drowsiness-detection UI โดยตั้งใจ (ต้องใช้ฮาร์ดแวร์กล้องจริง — ดู § 1A.2) | ต่ำ — เป็น scope decision ที่ตกลงไว้แล้ว ไม่ใช่ตกหล่น flow เหล่านี้ยังมี manual test script ครอบคลุมอยู่ใน § 5 | ไม่มีข้อเสนอแนะเพิ่มเติม นอกจากคงไว้เป็น manual-only ตามที่ตกลง เว้นแต่ในอนาคตมีเครื่องมือ mock กล้องระดับ browser ที่เชื่อถือได้พอสำหรับ regression test |
 | ⚠️ ไม่มี stress/load test ใดๆ เกิดขึ้นจริง มีแค่การวัด latency 1-10 รอบแบบ single-user | สูงถ้าจะ deploy production จริง / ต่ำถ้าใช้เพื่อ demo final project เท่านั้น (ตามขอบเขตที่ test-plan.md ประกาศไว้) | ดำเนินการตามแผนใน § 3.2 ก่อน deploy จริงระดับ production หรือก่อนมีผู้ใช้งานพร้อมกันเกิน ~20 คน |
 | 🔲 SIT (SC-01–SC-09), UAT, และ Device Integration มีสคริปต์ครบแต่ยังไม่มีการรันและบันทึกผลอย่างเป็นทางการ | ปานกลาง — ความเสี่ยงคือ deliverable นี้ยืนยันแค่ "มีแผนทดสอบ" ไม่ใช่ "ทดสอบผ่านแล้ว" จนกว่าจะกรอกตาราง | จัดสรรเวลาก่อนวันส่งมอบให้ผู้ทดสอบ (อย่างน้อย 1 คนต่อ role ใน UAT) รัน scenario ทั้งหมดแล้วกรอกผลจริงในตาราง § 2.3, § 4.1, § 5.2 |
-| ⚠️ REQ-2.4 (head pose/"สัปหงก") และ REQ-2.7 (liveness check) ยังไม่ implement | รับทราบแล้วตาม [test-plan.md § 6](../_Documents/test-plan.md#6-traceability-matrix-req--test-case) — ไม่มี test case เพราะไม่มีโค้ดให้ทดสอบ | เมื่อ implement ในอนาคต ต้องเพิ่ม TC กลุ่ม 2 ใหม่ในทั้ง test-plan.md และเอกสารนี้ (ตาราง § 1.2.2 ควรมี test สำหรับ head pose เพิ่ม) |
-| ✅ REQ-7.5 (Docker) มี `Dockerfile` backend + `docker-compose.yml` (pgvector pg18 + volume persist) — ยังไม่มี Dockerfile ฝั่ง frontend (deploy Vercel) | ต่ำ (frontend deploy ผ่าน Vercel อยู่แล้ว) | ทดสอบจริง: `docker compose up` migration ครบ, insert data, `down`/`up` ข้อมูลยังอยู่ ตาม [deployment.md § 7](../_Documents/deployment.md) |
+| ✅ REQ-2.4 (head pose/"สัปหงก") และ REQ-2.7 (liveness check) implement ครบแล้ว | รับทราบแล้วตาม [test-plan.md § 6](../_Documents/test-plan.md#6-traceability-matrix-req--test-case) — มี TC-2.4-01/02 และ TC-2.7-01/02 ครอบคลุมแล้ว, ใช้ค่าคงที่ `PITCH_NOD_RATIO`/`BLINK_RATIO` ใน `driver-client/src/lib/` | ไม่มีข้อเสนอแนะเพิ่มเติม — ปิด gap นี้แล้ว |
+| ✅ REQ-7.5 (Docker) มี `Dockerfile` backend + `control-center/Dockerfile` + `driver-client/Dockerfile` + `docker-compose.yml` (pgvector pg18 + volume persist) — ครบทั้ง backend และ frontend แล้ว | ต่ำ | ทดสอบจริง: `docker compose up` migration ครบ, insert data, `down`/`up` ข้อมูลยังอยู่ ตาม [deployment.md § 7](../_Documents/deployment.md) |
+| 🆕 `GET /api/reports/drivers/{driver_id}/history` (สรุปรายวันย้อนหลัง, `days` query 1-90) และหน้า `DriverDetail.tsx` ที่แสดง 14-day daily summary ยังไม่มี test case ใน test-plan.md หรือตารางในเอกสารนี้เลย | ปานกลาง — ฟีเจอร์ reporting ที่เพิ่มใหม่ไม่มี traceability กลับไปยัง REQ-ID หรือ TC ใดๆ | เพิ่ม TC ใหม่ในกลุ่ม 5 (Data & Reporting) ของ test-plan.md ครอบคลุม `days` param validation (1-90, 400 นอกช่วง), 404 เมื่อไม่พบคนขับ, และ UI 14-day table ใน DriverDetail |
 
 **สรุปโดยรวม:** เอกสารนี้จัดโครงสร้าง test case/scenario ที่มีอยู่แล้วใน test-plan.md ให้ครบ 5 ระดับตามที่หลักสูตรกำหนด และเพิ่มเนื้อหาใหม่ 2 ส่วนที่ test-plan.md เดิมไม่มี คือ (1) unit test script ระดับ pure-function พร้อม input/output ที่คำนวณจริงจากค่าคงที่ในซอร์สโค้ด และ (2) stress test plan ที่ระบุเป้าหมาย/เครื่องมือ/เกณฑ์ผ่านที่เสนอไว้ล่วงหน้า — ช่องว่างที่แท้จริง (ไม่มี automated test, ไม่มี stress test, ยังไม่มีบันทึกผลการรัน SIT/UAT/Device Integration อย่างเป็นทางการ) ถูกทำเครื่องหมาย ⚠️/🔲 ไว้อย่างตรงไปตรงมาทุกจุด ไม่มีการสร้างข้อมูลผลทดสอบปลอมขึ้นมาเติมช่องว่างเหล่านี้

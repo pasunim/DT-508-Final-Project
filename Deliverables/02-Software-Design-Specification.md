@@ -186,7 +186,7 @@
 
 | REQ-ID | Requirement (ย่อ) | โมดูล/Component | ไฟล์ที่ Implement | API Endpoint | สถานะ | Test Case Ref |
 |---|---|---|---|---|---|---|
-| REQ-4.1 | แสดงสถานะคนขับทุกคนที่ active เป็น grid พร้อมสีตามความเสี่ยง | Driver Grid, Severity Mapping | `control-center/src/components/DriverGrid.tsx`, `control-center/src/lib/severity.ts` | `GET /drivers` (initial load) | ✅ | TC-4.1-01, TC-4.1-02 |
+| REQ-4.1 | แสดงสถานะคนขับทุกคนที่ active เป็น grid พร้อมสีตามความเสี่ยง | Driver Grid, Severity Mapping | `control-center/src/components/DriverGrid.tsx`, `control-center/src/lib/severity.ts` | `GET /api/drivers` (initial load) | ✅ | TC-4.1-01, TC-4.1-02 |
 | REQ-4.2 | อัปเดตสถานะแบบ real-time (WebSocket) | Real-time Dashboard Socket | `control-center/src/lib/useControlCenterSocket.ts`, `backend/app/core/ws_manager.py` | `WS /api/ws/control-center` | ✅ | TC-4.2-01, TC-4.2-02 |
 | REQ-4.3 | คลิกดูรายละเอียดคนขับรายบุคคล | Driver Detail | `control-center/src/components/DriverDetail.tsx` | `GET /api/events?driver_id=...` | ✅ | TC-4.3-01, TC-4.3-02 |
 | REQ-4.4 | WebSocket reconnect อัตโนมัติเมื่อหลุดการเชื่อมต่อ | Real-time Dashboard Socket | `control-center/src/lib/useControlCenterSocket.ts` (exponential backoff 1s→2s→4s→...สูงสุด 15s) | `WS /api/ws/control-center` | ✅ | TC-4.4-01 |
@@ -198,6 +198,7 @@
 | REQ-5.1 | บันทึกทุกเหตุการณ์ลง PostgreSQL พร้อม timestamp/EAR-MAR/severity | Event Logging & Broadcast | `backend/app/services/event_service.py::create_event()` | `POST /api/events` | ✅ | TC-5.1-01 |
 | REQ-5.2 | สรุปสถิติรายคนขับ (จำนวนเหตุการณ์/ทริป) | Reporting, Reports View | `backend/app/services/report_service.py`, `control-center/src/components/ReportsView.tsx` | `GET /api/reports/drivers/summary` (LEFT JOIN — คนขับไม่มีทริปแสดง 0) | ✅ | TC-5.2-01, TC-5.2-02 |
 | REQ-5.3 | Filter ประวัติเหตุการณ์ตามช่วงเวลา/คนขับ/ระดับ | Event Logging & Broadcast, Driver Detail | `backend/app/services/event_service.py::query_events()` | `GET /api/events` (filter: `driver_id`, `trip_id`, `severity`, `date_from`, `date_to`) | ✅ | TC-5.3-01, TC-5.3-02 |
+| REQ-5.3 (เสริม) | สรุปสถิติรายวันย้อนหลังของคนขับรายบุคคล (ทริป/เหตุการณ์/watch-warn-critical ต่อวัน) | Reporting, Driver Detail | `backend/app/services/report_service.py::driver_history()`, `control-center/src/components/DriverDetail.tsx` (`HISTORY_DAYS = 14`, ตาราง "สรุปรายวันย้อนหลัง 14 วัน") | `GET /api/reports/drivers/{driver_id}/history` (query `days`, ค่าเริ่มต้น 14, จำกัด 1-90; backend รองรับช่วงกว้างกว่า UI ที่ fix ไว้ที่ 14 วัน) | ✅ | ไม่มี TC เฉพาะระบุใน test-plan.md — ควรเพิ่มเมื่อปรับปรุง test-plan |
 | REQ-5.4 | Export รายงานเป็น CSV/PDF | Reporting, Reports View | `backend/app/services/report_service.py`, `backend/app/assets/fonts/NotoSansThai-Regular.ttf` (reportlab) | `GET /api/reports/events.csv`, `GET /api/reports/drivers/summary.pdf` | ✅ | TC-5.4-01, TC-5.4-02 |
 
 ### 4.6 Rule Model Management
@@ -233,7 +234,7 @@
 2. **REQ-3.1 (beep แทน Web Speech API)** — เป็นการตัดสินใจออกแบบที่ตั้งใจเปลี่ยนแปลง (ผู้ใช้ขอเปลี่ยนเอง) ไม่ใช่ข้อบกพร่องที่ไม่ได้ตั้งใจ (REQ-7.5 เดิมเป็น ⚠️ แต่เพิ่ม `docker-compose.yml` แล้ว จึงเป็น ✅)
 
 **⚠️ ข้อจำกัดของ RTM ฉบับนี้ที่ต้องระบุตรงไปตรงมา:**
-- ไม่มี automated unit/integration test suite ใน `backend/tests/` (ยืนยันจาก [README.md § โครงสร้าง Repository](../README.md#โครงสร้าง-repository): "`tests/` (ยังไม่มี test จริง)") ทุก TC ที่อ้างอิงใน[test-plan.md](../_Documents/test-plan.md) เป็น **manual test case** ที่นิยามไว้เป็นเอกสาร ไม่ใช่ automated regression test — การ trace ในตารางนี้จึงเชื่อมโยงไปยัง test case ที่ *ควรทำ* ตามแผน ไม่ใช่หลักฐานว่ามีการรันจริงครบทุกข้อและมี log ผลลัพธ์เก็บไว้
+- **อัปเดต:** ปัจจุบันมี automated test suite ครบ 3 ระดับแล้ว รวม 94 tests — backend `pytest` (52 tests ใน `backend/tests/`: `conftest.py`, `test_auth.py`, `test_authz.py`, `test_face_recognition.py`, `test_reports_export.py`, `test_rule_models.py`, `test_trips_and_events.py`, กำหนด config ใน `backend/pytest.ini`), driver-client `Vitest` (26 unit tests ใน `driver-client/src/lib/drowsiness.test.ts`, `eventQueue.test.ts`, กำหนด config ใน `driver-client/vitest.config.ts`), และ Playwright E2E (16 tests ใน `e2e/tests/control-center/`, `e2e/tests/driver-client/`) — ดูรายละเอียดที่ [README.md § Automated Testing](../README.md#automated-testing) ทุก TC ที่อ้างอิงใน [test-plan.md](../_Documents/test-plan.md) ยังคงเป็นเอกสาร manual test case แยกต่างหากจาก automated suite นี้
 - REQ-2.4/REQ-2.7 ไม่มี test case ใน test-plan.md เลย เพราะยังไม่มี implementation ให้ทดสอบ — เมื่อ implement ภายหลังต้องเพิ่ม TC-2.4-xx และ TC-2.7-xx ใน test-plan.md ควบคู่กัน
 
 ---

@@ -195,9 +195,40 @@ export type DriverSummary = {
   critical_count: number;
 };
 
-export async function fetchDriverSummary(): Promise<DriverSummary[]> {
-  const res = await authFetch("/api/reports/drivers/summary");
+export async function fetchDriverSummary(range?: {
+  date_from?: string;
+  date_to?: string;
+}): Promise<DriverSummary[]> {
+  const qs = new URLSearchParams();
+  if (range?.date_from) qs.set("date_from", range.date_from);
+  if (range?.date_to) qs.set("date_to", range.date_to);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  const res = await authFetch(`/api/reports/drivers/summary${query}`);
   if (!res.ok) throw new Error(await parseError(res, "ดึงรายงานสรุปไม่สำเร็จ"));
+  return res.json();
+}
+
+export type DailyDriverStat = {
+  date: string;
+  trip_count: number;
+  event_count: number;
+  watch_count: number;
+  warn_count: number;
+  critical_count: number;
+};
+
+export type DriverHistory = {
+  driver_id: string;
+  driver_name: string;
+  days: DailyDriverStat[];
+};
+
+export async function fetchDriverHistory(
+  driverId: string,
+  days = 14,
+): Promise<DriverHistory> {
+  const res = await authFetch(`/api/reports/drivers/${driverId}/history?days=${days}`);
+  if (!res.ok) throw new Error(await parseError(res, "ดึงประวัติรายวันไม่สำเร็จ"));
   return res.json();
 }
 
@@ -217,8 +248,18 @@ export function downloadEventsCsv(): Promise<void> {
   return downloadFile("/api/reports/events.csv", "driveguard-events.csv");
 }
 
-export function downloadDriverSummaryPdf(): Promise<void> {
-  return downloadFile("/api/reports/drivers/summary.pdf", "driveguard-driver-summary.pdf");
+export function downloadDriverSummaryPdf(range?: {
+  date_from?: string;
+  date_to?: string;
+}): Promise<void> {
+  const qs = new URLSearchParams();
+  if (range?.date_from) qs.set("date_from", range.date_from);
+  if (range?.date_to) qs.set("date_to", range.date_to);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return downloadFile(
+    `/api/reports/drivers/summary.pdf${query}`,
+    "driveguard-driver-summary.pdf",
+  );
 }
 
 // ---- Face Recognition (REQ-1.1/1.3/1.5) ----

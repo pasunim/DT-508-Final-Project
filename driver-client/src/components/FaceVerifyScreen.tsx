@@ -57,7 +57,12 @@ export default function FaceVerifyScreen({
     setVerifying(true);
     setVerifyError("");
     try {
-      const descriptor = await extractDescriptor(video);
+      const descriptor = await Promise.race([
+        extractDescriptor(video),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("ตรวจจับใบหน้าใช้เวลานานเกินไป — กรุณาลองใหม่")), 8000),
+        ),
+      ]);
       if (!descriptor) {
         setVerifyError("ไม่พบใบหน้าในกล้อง — มองกล้องตรงๆ ในที่แสงเพียงพอ");
         return;
@@ -86,8 +91,8 @@ export default function FaceVerifyScreen({
           ref={videoRef}
           playsInline
           muted
-          style={{ width: "100%", height: 240, objectFit: "cover", borderRadius: 8 }}
-          className="mb-3 bg-dark"
+          style={{ width: "100%", height: 240 }}
+          className="mb-3 bg-dark face-preview"
         />
         <div className="d-flex gap-2">
           <button

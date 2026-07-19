@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
   clearToken,
@@ -26,10 +27,10 @@ import { useDriverMessageSocket, type OperatorMessage } from "@/lib/useDriverMes
 import { useRuleModel } from "@/lib/useRuleModel";
 
 const SEVERITY_LABEL: Record<Severity, { text: string; cls: string }> = {
-  normal: { text: "ปกติ", cls: "bg-success-subtle text-success-emphasis" },
-  watch: { text: "เฝ้าระวัง", cls: "bg-info-subtle text-info-emphasis" },
-  warn: { text: "เตือน", cls: "bg-warning-subtle text-warning-emphasis" },
-  critical: { text: "วิกฤต", cls: "bg-danger text-white" },
+  normal: { text: "ปกติ", cls: "status-normal" },
+  watch: { text: "เฝ้าระวัง", cls: "status-watch" },
+  warn: { text: "เตือน", cls: "status-warn" },
+  critical: { text: "วิกฤต", cls: "status-critical" },
 };
 
 // เริ่มเป็น "checking" เท่ากันทั้ง server/client กัน hydration mismatch
@@ -352,7 +353,10 @@ export default function DriverScreen() {
         ) : (
           <form onSubmit={handleLogin} className="card w-100" style={{ maxWidth: 380 }}>
             <div className="card-body p-4">
-              <h1 className="h4 mb-1">DriveGuard</h1>
+              <div className="d-flex align-items-center gap-2 mb-1">
+                <Image src="/assets/images/icon.png" alt="DriveGuard" width={40} height={40} priority />
+                <h1 className="h4 mb-0">DriveGuard</h1>
+              </div>
               <p className="text-body-secondary small mb-4">Driver — เข้าสู่ระบบ</p>
 
               <div className="mb-3">
@@ -396,10 +400,13 @@ export default function DriverScreen() {
   return (
     <div className="min-vh-100 d-flex flex-column">
       <header className="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
-        <div>
-          <div className="fw-bold">DriveGuard</div>
-          <div className="small text-body-secondary">
-            {session ? displayName : "Driver Client"}
+        <div className="d-flex align-items-center gap-2">
+          <Image src="/assets/images/icon.png" alt="DriveGuard" width={32} height={32} priority />
+          <div>
+            <div className="fw-bold">DriveGuard</div>
+            <div className="small text-body-secondary">
+              {session ? displayName : "Driver Client"}
+            </div>
           </div>
         </div>
         <div className="d-flex align-items-center gap-2 flex-wrap justify-content-end">
@@ -481,13 +488,13 @@ export default function DriverScreen() {
         {(phase === "calibrating" || phase === "active") && (
           <>
             {phase === "calibrating" ? (
-              <div className="d-flex align-items-center justify-content-between mb-3 p-2 rounded bg-info-subtle text-info-emphasis flex-wrap gap-1">
-                <span className="fw-bold fs-5">กำลังปรับเทียบ</span>
+              <div className="status-badge status-watch d-flex align-items-center justify-content-between mb-3 flex-wrap gap-1">
+                <span className="fw-bold">กำลังปรับเทียบ</span>
                 <span className="small">โปรดลืมตาปกติ มองกล้องตรงๆ และกระพริบตา ~3 วินาที</span>
               </div>
             ) : (
-              <div className={`d-flex align-items-center justify-content-between mb-3 p-2 rounded ${sevCfg.cls} ${severity === "critical" ? "pulse-critical" : ""} flex-wrap gap-1`}>
-                <span className="fw-bold fs-5">{sevCfg.text}</span>
+              <div className={`status-badge ${sevCfg.cls} ${severity === "critical" ? "pulse-critical" : ""} d-flex align-items-center justify-content-between mb-3 flex-wrap gap-1`}>
+                <span className="fw-bold">{sevCfg.text}</span>
                 <span className="small">
                   {metrics.faceDetected ? "ตรวจพบใบหน้า" : "ไม่พบใบหน้าในกล้อง"}
                 </span>

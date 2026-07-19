@@ -18,18 +18,25 @@ export default function ReportsView() {
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState<"csv" | "pdf" | null>(null);
   const [exportError, setExportError] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setSummary(await fetchDriverSummary());
+      setSummary(
+        await fetchDriverSummary({
+          date_from: dateFrom || undefined,
+          date_to: dateTo || undefined,
+        }),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "โหลดรายงานไม่สำเร็จ");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [dateFrom, dateTo]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -52,12 +59,20 @@ export default function ReportsView() {
     setExporting("pdf");
     setExportError("");
     try {
-      await downloadDriverSummaryPdf();
+      await downloadDriverSummaryPdf({
+        date_from: dateFrom || undefined,
+        date_to: dateTo || undefined,
+      });
     } catch (err) {
       setExportError(err instanceof Error ? err.message : "ส่งออก PDF ไม่สำเร็จ");
     } finally {
       setExporting(null);
     }
+  }
+
+  function handleClearRange() {
+    setDateFrom("");
+    setDateTo("");
   }
 
   if (!ready) {
@@ -81,6 +96,40 @@ export default function ReportsView() {
       </header>
 
       <main className="container-fluid px-3 px-md-4 py-4">
+        <div className="d-flex flex-wrap align-items-end gap-2 mb-3">
+          <div>
+            <label className="form-label small mb-1" htmlFor="date-from">
+              จากวันที่
+            </label>
+            <input
+              id="date-from"
+              type="date"
+              className="form-control form-control-sm"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="form-label small mb-1" htmlFor="date-to">
+              ถึงวันที่
+            </label>
+            <input
+              id="date-to"
+              type="date"
+              className="form-control form-control-sm"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </div>
+          {(dateFrom || dateTo) && (
+            <button className="btn btn-link btn-sm" onClick={handleClearRange}>
+              ล้างช่วงวันที่
+            </button>
+          )}
+        </div>
+
         <div className="d-flex flex-wrap gap-2 mb-3">
           <button
             className="btn btn-outline-secondary btn-sm"

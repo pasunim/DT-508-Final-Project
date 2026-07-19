@@ -1,0 +1,117 @@
+/*
+ * DriveGuard design tokens — driver-client (มือถือ, ใช้ระหว่างขับ)
+ * ต่างจาก control-center ตรงที่เน้น glanceability: contrast สูงกว่า, touch target
+ * ใหญ่กว่า floor ของ HIG/Material (44/48px) อย่างมีนัยสำคัญ, severity ใช้พื้นที่เต็มจอ
+ * ได้ไม่ใช่แค่ badge เล็กๆ (อ่านออกด้วยสายตาเดียวขณะขับ)
+ */
+
+:root {
+  /* ---- Spacing (4px base) ---- */
+  --dg-space-1: 4px;
+  --dg-space-2: 8px;
+  --dg-space-3: 12px;
+  --dg-space-4: 16px;
+  --dg-space-5: 24px;
+  --dg-space-6: 32px;
+  --dg-space-7: 48px;
+  --dg-space-8: 64px;
+
+  /* ---- Type scale (เริ่มใหญ่กว่า control-center เล็กน้อยเพื่ออ่านง่ายขณะขับ) ---- */
+  --dg-text-xs: 0.8125rem;  /* 13px */
+  --dg-text-sm: 0.9375rem;  /* 15px */
+  --dg-text-base: 1rem;     /* 16px */
+  --dg-text-md: 1.25rem;    /* 20px */
+  --dg-text-lg: 1.5rem;     /* 24px */
+  --dg-text-xl: 2rem;       /* 32px — severity/สถานะหลักที่ต้องเห็นชัดในสายตาเดียว */
+  --dg-weight-regular: 400;
+  --dg-weight-medium: 500;
+  --dg-weight-semibold: 600;
+
+  /* ---- Touch target (สูงกว่า floor 44/48px ของ HIG/Material เพราะใช้ในรถที่สั่น) ---- */
+  --dg-touch-min: 48px;
+  --dg-touch-primary: 64px;
+
+  /* ---- Radius scale ---- */
+  --dg-radius-sm: 8px;
+  --dg-radius-md: 12px;
+  --dg-radius-lg: 20px;
+  --dg-radius-full: 999px;
+
+  /* ---- Shadow scale ---- */
+  --dg-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --dg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --dg-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.08);
+  --dg-shadow-overlay: 0 8px 20px rgba(0, 0, 0, 0.1), 0 24px 48px rgba(0, 0, 0, 0.16);
+
+  --dg-transition-fast: 120ms ease-out;
+  --dg-transition: 180ms ease-out;
+}
+
+[data-bs-theme="light"] {
+  --dg-bg-canvas: #f6f7f9;
+  --dg-bg-surface: #ffffff;
+  --dg-bg-surface-2: #f1f2f5;
+  --dg-border: #e2e4e9;
+  --dg-border-strong: #c7cbd3;
+  --dg-text-primary: #14161a;
+  --dg-text-secondary: #5b616e;
+  --dg-text-muted: #8a8f9a;
+  --dg-accent: #4f46e5;
+  --dg-accent-hover: #4338ca;
+  --dg-accent-bg: #eef0fd;
+
+  /* severity เต็มจอ: ใช้ contrast สูงกว่า control-center อย่างตั้งใจ (ต้องอ่านออกกลางแดด) */
+  --dg-status-normal-solid: #16a34a;
+  --dg-status-normal-bg: #eafaf0;
+  --dg-status-normal-border: #b7e6c9;
+  --dg-status-normal-text: #0f7a37;
+
+  --dg-status-watch-solid: #0284c7;
+  --dg-status-watch-bg: #e9f6fd;
+  --dg-status-watch-border: #b8e2f5;
+  --dg-status-watch-text: #036aa3;
+
+  --dg-status-warn-solid: #d97706;
+  --dg-status-warn-bg: #fef3e0;
+  --dg-status-warn-border: #f7d99a;
+  --dg-status-warn-text: #a35c05;
+
+  --dg-status-critical-solid: #dc2626;
+  --dg-status-critical-bg: #fdeaea;
+  --dg-status-critical-border: #f5b9b9;
+  --dg-status-critical-text: #b31c1c;
+}
+
+[data-bs-theme="dark"] {
+  --dg-bg-canvas: #0b0d12;
+  --dg-bg-surface: #14171e;
+  --dg-bg-surface-2: #1b1f28;
+  --dg-border: #262b35;
+  --dg-border-strong: #363c48;
+  --dg-text-primary: #eef0f4;
+  --dg-text-secondary: #a4aab6;
+  --dg-text-muted: #6b7280;
+  --dg-accent: #818cf8;
+  --dg-accent-hover: #9aa3f9;
+  --dg-accent-bg: #23264a;
+
+  --dg-status-normal-solid: #34d399;
+  --dg-status-normal-bg: #12291f;
+  --dg-status-normal-border: #1f4a37;
+  --dg-status-normal-text: #6ee7b7;
+
+  --dg-status-watch-solid: #38bdf8;
+  --dg-status-watch-bg: #0f2733;
+  --dg-status-watch-border: #1c4356;
+  --dg-status-watch-text: #7dd3fc;
+
+  --dg-status-warn-solid: #fbbf24;
+  --dg-status-warn-bg: #2e2310;
+  --dg-status-warn-border: #4d3b16;
+  --dg-status-warn-text: #fcd34d;
+
+  --dg-status-critical-solid: #f87171;
+  --dg-status-critical-bg: #2f1414;
+  --dg-status-critical-border: #522020;
+  --dg-status-critical-text: #fca5a5;
+}

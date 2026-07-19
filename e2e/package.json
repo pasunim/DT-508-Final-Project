@@ -1,0 +1,20 @@
+{
+  "name": "e2e",
+  "version": "1.0.0",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:ui": "playwright test --ui",
+    "test:control-center": "playwright test --project=control-center",
+    "test:driver-client": "playwright test --project=driver-client",
+    "report": "playwright show-report"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Playwright E2E suite for DriveGuard (control-center + driver-client, login/dashboard/reports flows)",
+  "devDependencies": {
+    "@playwright/test": "^1.61.1"
+  }
+}

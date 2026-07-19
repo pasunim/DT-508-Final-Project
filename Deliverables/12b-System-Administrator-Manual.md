@@ -33,8 +33,10 @@
 **ข้อกำหนดเบื้องต้น (Prerequisites):**
 
 - Node.js 20+ และ npm
-- Python 3.11+
+- Python 3.11+ สำหรับรัน backend แบบแยก virtualenv บนเครื่อง (หมายเหตุ: `backend/Dockerfile` ที่ใช้ build image จริงสำหรับ deploy ใช้ `python:3.12-slim`)
 - PostgreSQL 15+ ที่มี extension `pgvector` (หรือใช้ cloud instance เช่น Neon ที่มี pgvector ติดตั้งมาให้แล้ว)
+
+> **ทางเลือกที่เร็วกว่า:** โปรเจกต์มี `docker-compose.yml` ที่รันครบทั้ง 5 service (Redis, PostgreSQL+pgvector, backend, driver-client, control-center) ด้วยคำสั่งเดียว `docker compose up --build` โดยไม่ต้องติดตั้ง Node/Python/Postgres เอง — README.md ระบุว่านี่เป็นวิธีที่**แนะนำ**สำหรับ local dev/demo ขั้นตอนแบบแยกติดตั้งทีละส่วนด้านล่างนี้เหมาะกับกรณีที่ต้องการ hot reload หรือต่อกับ Neon โดยตรง
 
 ### 1.1 Backend (`backend/`)
 
@@ -96,6 +98,8 @@ npm run dev -- --port 3002
 | `JWT_SECRET` | **ใช่เมื่อ production** / ไม่ใช่ตอน dev | `dev-only-secret-change-me-in-production` | **ต้องเปลี่ยนก่อน deploy จริง** เช่นด้วย `openssl rand -hex 32` |
 | `JWT_ALGORITHM` | ไม่ | `HS256` | |
 | `JWT_EXPIRE_MINUTES` | ไม่ | `1440` (24 ชั่วโมง) | |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` / `DB_POOL_TIMEOUT` | ไม่ | `10` / `20` / `30` | ปรับ connection pool ของฐานข้อมูล (`backend/app/core/config.py`) |
+| `REDIS_URL` | ไม่ | ไม่มี (unset) | ถ้าตั้งไว้ (เช่น `redis://redis:6379/0`) `ws_manager.py` จะใช้ Redis pub/sub เป็น backplane ให้ backend หลาย process/instance broadcast WebSocket event ถึงกันได้ — ไม่ตั้งก็ fallback เป็น local-only behavior ตามปกติสำหรับรันแบบ 1 worker ตั้งอัตโนมัติเมื่อรันผ่าน `docker-compose.yml` |
 
 ### 2.2 `driver-client/.env.local` และ `control-center/.env.local`
 

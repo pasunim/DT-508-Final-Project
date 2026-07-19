@@ -1,6 +1,6 @@
 # System Architecture Design Diagram - DriveGuard
 
-**เวอร์ชัน:** 1.0
+**เวอร์ชัน:** 1.1
 **วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [README.md](../README.md), [SRS.md](../_Documents/SRS.md), [06-Database-Design.md](./06-Database-Design.md), [deployment.md](../_Documents/deployment.md), [requirement.md](../_Documents/requirement.md)
 
@@ -11,12 +11,13 @@
 | เวอร์ชัน | วันที่ | รายละเอียดการเปลี่ยนแปลง |
 |---|---|---|
 | 1.0 | 19 ก.ค. 2569 | ฉบับแรก สร้างจากการอ่านโค้ดจริง (`main.py`, `ws_manager.py`, `events.py`) และ [README.md](../README.md) |
+| 1.1 | 19 ก.ค. 2569 | เพิ่ม Redis เป็น optional pub/sub backplane สำหรับ WebSocket broadcast ข้าม process/instance (`backend/app/core/ws_manager.py`, `docker-compose.yml` เพิ่ม service `redis`) — อัปเดตหัวข้อ 1, 2, 4, 6 และย้ายรายการ Redis ออกจากหัวข้อ 7 (Known Gaps) เพราะไม่ใช่ช่องว่างอีกต่อไป (เป็น scale-readiness ที่ implement แล้ว แม้ยังไม่บังคับใช้งาน) |
 
 ---
 
 ## 1. ภาพรวมสถาปัตยกรรมระดับสูง (High-Level Component Diagram)
 
-ระบบเป็น monorepo 3 ส่วน: แอปฝั่งคนขับ (`driver-client`), แดชบอร์ดศูนย์ควบคุม (`control-center`) และ backend กลาง (FastAPI) ที่เชื่อมต่อ PostgreSQL + pgvector ทั้งสองแอป frontend คุยกับ backend ด้วย **2 ช่องทางคู่ขนาน**: REST (คำสั่งทั่วไป) และ WebSocket (real-time)
+ระบบเป็น monorepo 3 ส่วน: แอปฝั่งคนขับ (`driver-client`), แดชบอร์ดศูนย์ควบคุม (`control-center`) และ backend กลาง (FastAPI) ที่เชื่อมต่อ PostgreSQL + pgvector ทั้งสองแอป frontend คุยกับ backend ด้วย **2 ช่องทางคู่ขนาน**: REST (คำสั่งทั่วไป) และ WebSocket (real-time) นอกจากนี้ backend ยังมี **Redis เป็น optional pub/sub backplane** (เชื่อมเมื่อตั้ง `REDIS_URL` เท่านั้น) เพื่อให้ WebSocket broadcast ทำงานถูกต้องข้ามหลาย process/instance พร้อมกัน — ไม่จำเป็นสำหรับการทำงานปกติแบบ 1 worker (ระบบทำงานเหมือนเดิมทุกประการถ้าไม่ตั้งค่านี้)
 
 ```mermaid
 flowchart TB
@@ -39,7 +40,9 @@ flowchart TB
         WSM["core/ws_manager.py<br/>ControlCenterManager + DriverConnectionManager"]
     end
 
-    DB[("PostgreSQL 15+<br/>+ pgvector extension<br/>(face embedding 128 มิติ)")]
+    REDIS[("Redis (optional)<br/>pub/sub + driver presence<br/>เชื่อมเมื่อตั้ง REDIS_URL เท่านั้น")]
+
+    DB[("PostgreSQL (Neon: 15+; local docker-compose: pg18)<br/>+ pgvector extension<br/>(face embedding 128 มิติ)")]
 
     DC1 -- "REST (JWT)" --> API
     DC2 -- "POST /api/events (REST)" --> API
@@ -49,13 +52,14 @@ flowchart TB
 
     API -- "SQLAlchemy + Alembic" --> DB
     API -- "trigger broadcast" --> WSM
+    WSM -. "publish/subscribe<br/>(ถ้าตั้ง REDIS_URL)" .-> REDIS
 
     WSM == "WS /api/ws/control-center<br/>broadcast event ใหม่" ==> CC1
     WSM == "WS /api/ws/driver<br/>push ข้อความจาก operator" ==> DC4
     CC4 -- "POST /api/drivers/{id}/message (REST)" --> API
 ```
 
-> **หมายเหตุ:** ลูกศร REST คือ request/response ปกติ (login, CRUD, start/end trip, บันทึก event, reports) ส่วนลูกศร WS (เส้นคู่ `==`) คือช่องทาง real-time ที่ backend เป็นฝ่าย push ข้อมูลออกไปเอง — ดูรายละเอียดช่องทาง WS ที่ [หัวข้อ 4](#4-สอง-websocket-channel).
+> **หมายเหตุ:** ลูกศร REST คือ request/response ปกติ (login, CRUD, start/end trip, บันทึก event, reports) ลูกศร WS (เส้นคู่ `==`) คือช่องทาง real-time ที่ backend เป็นฝ่าย push ข้อมูลออกไปเอง ส่วนเส้นประไปยัง Redis เป็นช่องทาง**เสริม**ที่เปิดใช้เฉพาะเมื่อตั้งค่า `REDIS_URL` — ดูรายละเอียดช่องทาง WS ที่ [หัวข้อ 4](#4-สอง-websocket-channel) และรายละเอียด Redis ที่ [หัวข้อ 4.1](#41-redis-pubsub-backplane-optional).
 
 ---
 
@@ -65,8 +69,9 @@ flowchart TB
 |---|---|---|---|---|
 | **driver-client** | [`driver-client/`](../driver-client) | Next.js 16 (App Router), React 19, TypeScript, `@mediapipe/tasks-vision` (WASM), `face-api.js`, Web Audio API | แอปฝั่งคนขับ — login, ยืนยันตัวตนด้วยใบหน้าก่อนเริ่มทริป, เริ่ม/จบทริป, ตรวจจับความง่วงแบบ real-time ในเบราว์เซอร์ (EAR/MAR), แจ้งเตือนด้วยเสียง, รับข้อความจาก operator | `DriverScreen.tsx`, `FaceVerifyScreen.tsx`, `drowsiness.ts`, `useFaceLandmarker.ts`, `useFaceRecognition.ts`, `useRuleModel.ts`, `useCalibration.ts`, `beep.ts`, `useDriverMessageSocket.ts`, `api.ts` |
 | **control-center** | [`control-center/`](../control-center) | Next.js 16 (App Router), React 19, TypeScript, `face-api.js`, `@tensorflow/tfjs` | แดชบอร์ดศูนย์ควบคุม — ดูรายการคนขับแบบ real-time, จัดการคนขับ (CRUD, ลงทะเบียนใบหน้า), ดูประวัติเหตุการณ์, ส่งข้อความถึงคนขับ, reports (CSV/PDF), จัดการ rule model | `DriverGrid.tsx`, `DriverManager.tsx`, `FaceCapture.tsx`, `RuleModelManager.tsx`, `useControlCenterSocket.ts`, `useFaceRecognition.ts`, `api.ts` |
-| **backend** | [`backend/`](../backend) | FastAPI (Python 3.11+), Uvicorn, SQLAlchemy 2.0, Alembic, PyJWT, bcrypt, reportlab | REST API กลาง — auth, จัดการคนขับ/ทริป, บันทึก/ค้นหาเหตุการณ์ความง่วง, broadcast แบบ real-time ผ่าน WebSocket, reports, rule model serving | `api/` (6 routers), `services/` (7 services), `models/` (6 SQLAlchemy models), `core/` (config, security, db, deps, ws_manager) |
-| **PostgreSQL + pgvector** | Neon (managed) | PostgreSQL 15+, extension `pgvector` | จัดเก็บข้อมูลเชิงสัมพันธ์ทั้งหมด + face embedding 128 มิติ เปรียบเทียบด้วย euclidean distance (threshold 0.6) | ตาราง `users`, `drivers`, `trips`, `events`, `face_embeddings`, `rule_models` |
+| **backend** | [`backend/`](../backend) | FastAPI (Python 3.12), Uvicorn, SQLAlchemy 2.0, Alembic, PyJWT, bcrypt, reportlab | REST API กลาง — auth, จัดการคนขับ/ทริป, บันทึก/ค้นหาเหตุการณ์ความง่วง, broadcast แบบ real-time ผ่าน WebSocket, reports, rule model serving | `api/` (6 routers), `services/` (7 services), `models/` (6 SQLAlchemy models), `core/` (config, security, db, deps, ws_manager) |
+| **PostgreSQL + pgvector** | Neon (managed, production); `pgvector/pgvector:pg18` (local docker-compose) | PostgreSQL 15+ (Neon) / pg18 (local), extension `pgvector` | จัดเก็บข้อมูลเชิงสัมพันธ์ทั้งหมด + face embedding 128 มิติ เปรียบเทียบด้วย euclidean distance (threshold 0.6) | ตาราง `users`, `drivers`, `trips`, `events`, `face_embeddings`, `rule_models` |
+| **Redis (optional)** | `redis:8-alpine` (docker-compose) / ไม่มีใน production ปัจจุบัน | Redis pub/sub + SET (presence) | pub/sub backplane ให้ `ws_manager.py` broadcast ข้าม backend process/instance ได้ — **ไม่ใช่ database schema** ไม่เก็บข้อมูลถาวร ไม่กระทบ [06-Database-Design.md](./06-Database-Design.md) | channel `driveguard:control-center`, `driveguard:driver:{id}`, presence key `driveguard:driver-presence:{id}` (TTL 30s) |
 
 ทั้ง 6 router ที่ `backend/app/main.py:25-30` ลงทะเบียนไว้จริง ได้แก่ `auth_router`, `drivers_router`, `trips_router`, `events_router`, `reports_router`, `rule_models_router` (CORS middleware ที่ `main.py:17-23` ใช้ `settings.cors_origins_list`; health check ที่ `GET /api/health` รัน `SELECT 1` แล้วคืน `{"status": "ok", "database": "connected"}`, `main.py:33-36`)
 
@@ -145,6 +150,8 @@ flowchart TB
 
 **หมายเหตุ:** `ws_manager.py` ถูกจัดใน `core/` เพราะเป็น singleton connection state ที่ `api/events.py` เรียกใช้โดยตรง (ไม่ผ่าน service layer) — ดูรายละเอียดใน[หัวขัด 4](#4-สอง-websocket-channel)
 
+**หมายเหตุเพิ่มเติม:** `reports.py` มี endpoint `GET /api/reports/drivers/{driver_id}/history` (require_operator) ที่คืนสรุปรายวันย้อนหลัง (query param `days`, ค่าเริ่มต้น 14, รับได้ 1-90 วัน) ใช้โดย `DriverDetail.tsx` ในหน้า `control-center/src/app/drivers/[id]/page.tsx` เพื่อแสดงตาราง "สรุปรายวันย้อนหลัง 14 วัน" — ฝั่ง frontend fix ค่าไว้ที่ 14 วัน (ค่าคงที่ `HISTORY_DAYS = 14`) แม้ backend จะรองรับสูงสุด 90 วันก็ตาม
+
 ---
 
 ## 4. สอง WebSocket Channel
@@ -166,6 +173,21 @@ flowchart TB
 ทั้งสอง endpoint หลัง connect จะวนลูป `await websocket.receive_text()` เพื่อรอตรวจจับการ disconnect เท่านั้น — ไม่มีการประมวลผลข้อความจาก client ฝั่งนี้
 
 > ⚠️ README.md § API Endpoints สรุป (บรรทัด 378-379) เขียน path เป็น `WS /ws/control-center` และ `WS /ws/driver` (ไม่มี prefix `/api`) — แต่ path จริงตาม route decorator ใน `events.py:85` และ `events.py:112` คือ `/api/ws/control-center` และ `/api/ws/driver` เอกสารฉบับนี้ยึด path จริงจากโค้ดเป็นหลัก
+
+### 4.1 Redis Pub/Sub Backplane (Optional)
+
+`backend/app/core/ws_manager.py` รองรับ Redis เป็น **backplane เสริม** สำหรับ scale-readiness เมื่อต้อง run backend มากกว่า 1 worker/instance พร้อมกัน (เช่น เพื่อรองรับผู้ใช้พร้อมกันประมาณ 20 คนขึ้นไปด้วย multi-worker) — **ไม่บังคับสำหรับการทำงานปกติแบบ 1 worker** ระบบทำงานเหมือนเดิมทุกประการถ้าไม่ตั้งค่า `REDIS_URL`
+
+**หลักการทำงาน (env-gated, backward compatible):**
+
+| สถานะ `REDIS_URL` | พฤติกรรม `ControlCenterManager` / `DriverConnectionManager` |
+|---|---|
+| ไม่ได้ตั้งค่า (ค่า default) | ทำงานแบบ **local-only ในหน่วยความจำของ process เดียว** เหมือนพฤติกรรมเดิมก่อนมี Redis ทุกประการ — `_redis_client` เป็น `None`, ข้าม logic ที่เกี่ยวกับ Redis ทั้งหมด |
+| ตั้งค่าไว้ (เช่น `redis://redis:6379/0` ใน docker-compose) | เพิ่มพฤติกรรม 3 อย่าง: (1) `broadcast()`/`send_to_driver()` publish payload เข้า Redis channel ควบคู่กับส่งให้ local connection ปกติ (2) background task `_listen()` subscribe channel เพื่อรับ broadcast จาก instance อื่นมาส่งต่อให้ local connection ของตัวเอง (3) `DriverConnectionManager` เก็บ **presence key** (`SET` ของ `instance_id`, TTL 30 วินาที, heartbeat ทุก 10 วินาที) เพื่อเช็คว่าคนขับ online อยู่ที่ instance ไหนบ้างข้าม process ผ่าน `is_online_anywhere()` |
+
+**ปัญหาที่ Redis แก้:** ถ้ารัน backend หลาย worker/instance พร้อมกันโดยไม่มี Redis, connection ของ WebSocket แต่ละเส้นจะถูกเก็บแยกกันคนละ process — event ที่เกิดที่ worker A จะ broadcast ถึงเฉพาะ control-center client ที่ต่ออยู่กับ worker A เท่านั้น (ไม่ถึง client ที่ต่ออยู่ worker B) และถ้า operator ส่งข้อความจาก request ที่ตกที่ worker B แต่คนขับต่ออยู่ worker A จะรายงาน `delivered: false` ทั้งที่คนขับ online จริง — Redis pub/sub + presence set แก้ทั้งสองปัญหานี้โดยให้ทุก instance เห็น broadcast และ presence ร่วมกัน
+
+**docker-compose:** `docker-compose.yml` เพิ่ม service `redis` (image `redis:8-alpine`, healthcheck `redis-cli ping`) และตั้ง `REDIS_URL: redis://redis:6379/0` ให้ service `backend` โดยอัตโนมัติ — ปัจจุบันยังรัน backend เพียง **1 worker** ใน docker-compose (Redis ต่อไว้เผื่ออนาคต ยังไม่จำเป็นต้องใช้งานจริงที่ scale ปัจจุบัน) production บน Render ก็ยังไม่ได้ตั้ง `REDIS_URL` (รันแบบ local-only เหมือนเดิม)
 
 ---
 
@@ -257,17 +279,18 @@ flowchart LR
 
 ⚠️ **Render free tier มี cold start** — service sleep หลังไม่มี request 15 นาที ใช้เวลาปลุก 30-60 วินาที ต้องเปิด `/api/health` ล่วงหน้า 1-2 นาทีก่อน demo จริง (ไม่กระทบ NFR latency ≤2s เพราะ NFR วัดตอนระบบ warm)
 
-✅ **มี `docker-compose.yml`** ที่ root สำหรับรันทั้งระบบ (Postgres+pgvector pg18 + backend) แบบ one-command ในเครื่อง local (`docker compose up`) พร้อม named volume `driveguard_pgdata` ที่ persist ข้อมูลข้าม `down`/`up` (ทดสอบจริงแล้ว) — production ยังใช้ Neon แทน service db นี้ (ตั้ง `DATABASE_URL` ชี้ไป Neon)
+✅ **มี `docker-compose.yml`** ที่ root สำหรับรันทั้งระบบแบบ one-command ในเครื่อง local (`docker compose up --build`) ครบ **5 service**: `redis` (pub/sub backplane, optional), `db` (Postgres+pgvector pg18), `backend`, `driver-client`, `control-center` พร้อม named volume `driveguard_pgdata` ที่ persist ข้อมูลข้าม `down`/`up` (ทดสอบจริงแล้ว) — `backend` service ตั้ง `REDIS_URL: redis://redis:6379/0` ให้อัตโนมัติ (ดู[หัวข้อ 4.1](#41-redis-pubsub-backplane-optional)) — production ยังใช้ Neon แทน service `db` นี้ (ตั้ง `DATABASE_URL` ชี้ไป Neon) และยังไม่ได้ตั้ง `REDIS_URL` บน Render (รันแบบ local-only)
 
 ---
 
 ## 7. ช่องว่างที่ยังไม่มีหลักฐานยืนยัน (⚠️ Known Gaps)
 
 - ⚠️ **Latency ของ WS broadcast วัดเพียง 1 รอบ** (~1063ms) ยังไม่ได้ทดสอบซ้ำ ≥10 ครั้งตามเกณฑ์ NFR-1 (≤2 วินาที) ที่ระบุใน SRS — ค่าเฉลี่ย/ค่าเบี่ยงเบนมาตรฐานจริงยังไม่มีข้อมูล
-- ⚠️ **ไม่มี load test / stress test** สำหรับจำนวน WebSocket connection พร้อมกัน (เช่น หลายคนขับ + หลาย operator เชื่อมต่อพร้อมกันกี่ราย backend/Render free tier จะรับไหว) — ยังไม่เคยทดสอบ
-- ⚠️ **`backend/tests/` ยังว่างเปล่า** ไม่มี automated test สำหรับ endpoint หรือ WebSocket manager (`ws_manager.py`) เลย มีเฉพาะ unit test แยกของ `shouldEscalateNoResponse()` ฝั่ง frontend (`drowsiness.ts`)
+- ⚠️ **ไม่มี load test / stress test** สำหรับจำนวน WebSocket connection พร้อมกัน (เช่น หลายคนขับ + หลาย operator เชื่อมต่อพร้อมกันกี่ราย backend/Render free tier จะรับไหว) — ยังไม่เคยทดสอบ รวมถึงยังไม่เคยทดสอบ Redis pub/sub backplane ภายใต้ multi-worker จริง (มีแค่ code path ที่ implement ไว้ ยังไม่มี load test ยืนยันว่า broadcast latency ข้าม instance ยังอยู่ในเกณฑ์เดิมหรือไม่)
 - ⚠️ **head_pose_value ในตาราง `events` มีคอลัมน์แต่ไม่เคยถูกบันทึกค่าจริง** — ไดอะแกรมและ payload ในเอกสารนี้แสดงตามโครงสร้างจริงของโค้ด ไม่ได้หมายความว่า head pose detection ทำงานแล้ว
 - ⚠️ **ยังไม่มีการวัด resource usage จริง** (CPU/memory ของ backend บน Render, ขนาด connection pool ที่เหมาะสมบน Neon free tier) เกินกว่าคำอธิบายเชิงทฤษฎีใน deployment.md § 4
+
+> **หมายเหตุ:** `backend/tests/` เดิมเคยว่างเปล่า — ปัจจุบันมี automated test suite แล้ว (pytest 52 เคสฝั่ง backend, Vitest 26 เคสฝั่ง `driver-client`, Playwright E2E 16 เคส รวม 94 เคส) รายละเอียดครบถ้วนดูที่ [11-Test-Scripts-and-Results.md](./11-Test-Scripts-and-Results.md) § 1 — จุดนี้จึงไม่ใช่ known gap ของสถาปัตยกรรมอีกต่อไป
 
 ---
 

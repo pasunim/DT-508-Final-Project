@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { login, saveSession } from "@/lib/api";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -34,7 +35,10 @@ export default function LoginForm() {
       </div>
       <div className="card w-100" style={{ maxWidth: 380 }}>
         <div className="card-body p-4">
-          <h1 className="h4 mb-1">DriveGuard</h1>
+          <div className="d-flex align-items-center gap-2 mb-1">
+            <Image src="/assets/images/icon.png" alt="DriveGuard" width={40} height={40} priority />
+            <h1 className="h4 mb-0">DriveGuard</h1>
+          </div>
           <p className="text-body-secondary small mb-4">Control Center — เข้าสู่ระบบ</p>
 
           <form onSubmit={handleSubmit}>

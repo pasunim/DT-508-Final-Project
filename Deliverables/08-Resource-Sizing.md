@@ -1,8 +1,17 @@
 # Resource Sizing - DriveGuard
 
-**เวอร์ชัน:** 1.0
+**เวอร์ชัน:** 1.1
 **วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
-**เอกสารที่เกี่ยวข้อง:** [deployment.md](../_Documents/deployment.md), [BRD.md](../_Documents/BRD.md), [SRS.md](../_Documents/SRS.md), [06-Database-Design.md](./06-Database-Design.md), [test-plan.md](../_Documents/test-plan.md)
+**เอกสารที่เกี่ยวข้อง:** [deployment.md](../_Documents/deployment.md), [BRD.md](../_Documents/BRD.md), [SRS.md](../_Documents/SRS.md), [06-Database-Design.md](./06-Database-Design.md), [test-plan.md](../_Documents/test-plan.md), [03-System-Architecture-Design.md](./03-System-Architecture-Design.md)
+
+### ประวัติการแก้ไข (Revision History)
+
+| เวอร์ชัน | วันที่ | รายละเอียดการเปลี่ยนแปลง |
+|---|---|---|
+| 1.0 | 19 ก.ค. 2569 | ฉบับแรก |
+| 1.1 | 19 ก.ค. 2569 | เพิ่มหัวข้อ 2.1 sizing สำหรับ Redis (optional pub/sub backplane ใน `docker-compose.yml`/`ws_manager.py`) และอัปเดตหัวข้อ 6 (Infrastructure Summary) ให้ครอบคลุม Redis |
+
+---
 
 เอกสารนี้สรุปขนาดทรัพยากร (compute/storage/network/client device) ที่ DriveGuard ใช้จริงในสถานะปัจจุบัน (prototype ระดับ final project) และประมาณการทรัพยากรที่ต้องใช้เพิ่มถ้าจะขยายไปสู่ fleet ขนาดเล็กจริง (10-50 คัน) โดยแยกตัวเลขทั้งสองระดับให้ชัดเจนตลอดทั้งเอกสาร — **ตัวเลขที่มาจากการวัดจริง/ค่าที่ตั้งไว้ในโค้ดจะไม่มี prefix พิเศษ ส่วนตัวเลขที่เป็นการประมาณการ/สมมติฐานจะขึ้นต้นด้วย "⚠️ ประมาณการ" เสมอ** เพื่อไม่ให้ปนกับข้อมูลที่วัดผลจริง
 
@@ -23,17 +32,31 @@ DriveGuard เป็น prototype ระดับ final project ไม่ใช�
 
 ## 2. Server Sizing — Backend API Server
 
-Backend เป็น FastAPI ตัวเดียวรันบน Render ผ่าน Docker (`backend/Dockerfile`, base image `python:3.11-slim`) ทำหน้าที่เป็น CRUD API + JWT auth + WebSocket relay เท่านั้น — **ไม่มี ML inference ฝั่ง server** เพราะ face detection/recognition (face-api.js), EAR/MAR landmark (MediaPipe) และ rule model inference (TFJS) ทั้งหมดรันฝั่ง browser ของ client ตามที่ยืนยันใน `backend/requirements.txt` (13 dependency ที่ pin ไว้: fastapi, uvicorn[standard], sqlalchemy, alembic, psycopg[binary], pgvector, pydantic-settings, python-dotenv, bcrypt, pyjwt, email-validator, reportlab, python-multipart — **ไม่มี** opencv-python/dlib/tensorflow/torch) และคอมเมนต์ใน `backend/app/models/face_embedding.py:11-13` ที่อธิบายว่าเลือก face-api.js (128 มิติ, รันฝั่ง browser) แทนแผนเดิม DeepFace (512 มิติ) โดยเจตนาเพื่อเลี่ยงการเพิ่ม dependency หนักฝั่ง server
+Backend เป็น FastAPI ตัวเดียวรันบน Render ผ่าน Docker (`backend/Dockerfile`, base image `python:3.12-slim`) ทำหน้าที่เป็น CRUD API + JWT auth + WebSocket relay เท่านั้น — **ไม่มี ML inference ฝั่ง server** เพราะ face detection/recognition (face-api.js), EAR/MAR landmark (MediaPipe) และ rule model inference (TFJS) ทั้งหมดรันฝั่ง browser ของ client ตามที่ยืนยันใน `backend/requirements.txt` (14 dependency ที่ pin ไว้: fastapi, uvicorn[standard], sqlalchemy, alembic, psycopg[binary], pgvector, pydantic-settings, python-dotenv, bcrypt, pyjwt, email-validator, reportlab, python-multipart, redis — **ไม่มี** opencv-python/dlib/tensorflow/torch) และคอมเมนต์ใน `backend/app/models/face_embedding.py:11-13` ที่อธิบายว่าเลือก face-api.js (128 มิติ, รันฝั่ง browser) แทนแผนเดิม DeepFace (512 มิติ) โดยเจตนาเพื่อเลี่ยงการเพิ่ม dependency หนักฝั่ง server
 
 | รายการ | Scale ปัจจุบัน (Render Free) | ⚠️ ประมาณการสำหรับ Fleet 10-50 คัน | เหตุผล |
 |---|---|---|---|
 | CPU | Shared CPU (ไม่ระบุ vCPU แน่นอน — Render free tier ใช้ CPU แบบ shared/burst) | ⚠️ ประมาณการ 1-2 vCPU (dedicated) | ไม่มี ML inference ฝั่ง server ภาระงานหลักคือ FastAPI async I/O (DB query + WebSocket broadcast) ซึ่งเบากว่า CPU-bound workload มาก แต่ shared CPU ของ tier ฟรีมีปัญหาเรื่อง cold start ไม่ใช่ CPU ไม่พอ |
-| Memory | ⚠️ ประมาณการ ~512MB (ค่ามาตรฐานทั่วไปของ Render free web service instance — ไม่พบตัวเลขยืนยันเป็นลายลักษณ์อักษรใน deployment.md ฉบับปัจจุบัน) | ⚠️ ประมาณการ 1-2GB | FastAPI + SQLAlchemy connection pool + WebSocket connection state ต่อ client เก็บใน memory ของ process เดียว (ไม่มี Redis/external state store) ยิ่งจำนวน concurrent WebSocket connection มาก ยิ่งต้องการ memory มากขึ้นตามสัดส่วน |
+| Memory | ⚠️ ประมาณการ ~512MB (ค่ามาตรฐานทั่วไปของ Render free web service instance — ไม่พบตัวเลขยืนยันเป็นลายลักษณ์อักษรใน deployment.md ฉบับปัจจุบัน) | ⚠️ ประมาณการ 1-2GB | FastAPI + SQLAlchemy connection pool + WebSocket connection state ต่อ client เก็บใน memory ของ process เดียวเป็นหลัก แม้ docker-compose.yml จะตั้ง `REDIS_URL=redis://redis:6379/0` ให้ backend เชื่อมกับ Redis service เพื่อรองรับ multi-worker/multi-instance WS broadcast และ driver presence tracking (`backend/app/core/ws_manager.py`) แต่ปัจจุบันรันเพียง 1 worker/instance บน Render free tier จึง Redis backplane นี้ยังไม่ได้ถูกใช้ประโยชน์เต็มที่ ยิ่งจำนวน concurrent WebSocket connection มาก ยิ่งต้องการ memory มากขึ้นตามสัดส่วน |
 | Instance/Tier | **Free** — ตาม `deployment.md:74` ระบุตรงว่า "Free (พอสำหรับ demo/final project)" | ⚠️ ประมาณการ Render "Starter" หรือเทียบเท่า (always-on, ไม่ sleep) | Cold start (sleep หลังไม่มี request 15 นาที, ใช้เวลา 30-60 วินาทีปลุกครั้งแรก — `deployment.md:91`) ยอมรับได้สำหรับ demo ที่ warm ล่วงหน้า แต่ไม่เหมาะกับศูนย์ควบคุมที่ต้องรับ alert แบบ always-on จริง |
 | Concurrent WebSocket connections | ⚠️ ประมาณการ ≤ 20-21 connection พร้อมกัน (10-20 driver + 1 operator dashboard) | ⚠️ ประมาณการ 10-50 driver connection + N operator dashboard connection (สมมติ 2-5 จอ) = ⚠️ ประมาณการ 15-55 connection พร้อมกัน | แต่ละ driver ที่กำลังขับ (`WS /api/ws/driver`) และแต่ละหน้าจอ control-center ที่เปิดอยู่ (`WS /api/ws/control-center`) ถือ connection คนละ 1 เส้นตามสถาปัตยกรรมจริง — ยังไม่เคยทดสอบว่า Render free tier รองรับ concurrent WS ได้กี่ connection พร้อมกันจริง |
 | Migration cost ต่อการ deploy/restart | รัน `alembic upgrade head` ทุกครั้งที่ container start (`backend/Dockerfile` CMD, `deployment.md:82`, `152-154`) | เหมือนเดิม — ไม่เปลี่ยนตาม scale | เป็นต้นทุนคงที่ต่อ cold start ไม่ขึ้นกับจำนวน driver แต่ซ้ำเติมปัญหา cold-start latency ทุกครั้งที่ sleep แล้วตื่น |
 
 **ประเด็นที่ต้องแก้ก่อนขยับไป fleet จริง:** SQLAlchemy engine ใน `backend/app/core/db.py:6` ตั้งแบบ `create_engine(settings.database_url, pool_pre_ping=True)` โดยไม่ระบุ `pool_size`/`max_overflow` เอง (ใช้ default ของ SQLAlchemy) — `deployment.md:146` ระบุตรงว่า config นี้ "เพียงพอสำหรับ scale ระดับ final project (10-20 คน)" แต่เตือนว่าถ้า pool ใหญ่เกินไปตอน scale ขึ้นจริงอาจถูก Neon free-tier ตัด connection ดังนั้นการขยับไป fleet 10-50 คันจำเป็นต้อง tune `pool_size`/`max_overflow` อย่างชัดเจน ไม่ใช่ปล่อย default ต่อไป
+
+### 2.1 Redis Sizing (Optional Pub/Sub Backplane)
+
+`backend/app/core/ws_manager.py` เชื่อมต่อ Redis เฉพาะเมื่อตั้ง `REDIS_URL` เท่านั้น (ดู [03-System-Architecture-Design.md § 4.1](./03-System-Architecture-Design.md#41-redis-pubsub-backplane-optional)) — เป็น component ที่เพิ่มมาเพื่อ **scale-readiness** สำหรับกรณีต้อง run backend มากกว่า 1 worker/instance พร้อมกัน **ไม่ใช่ข้อกำหนดของการทำงานปกติ** ที่ scale ปัจจุบัน (10-20 คนทดสอบ, 1 worker) ระบบทำงานเหมือนเดิมทุกประการโดยไม่ต้องมี Redis เลย
+
+| รายการ | Scale ปัจจุบัน (docker-compose, 1 backend worker) | ⚠️ ประมาณการสำหรับ Fleet 10-50 คัน (ถ้าขยับเป็น multi-worker) | เหตุผล |
+|---|---|---|---|
+| จำเป็นต้องมีหรือไม่ | **ไม่จำเป็น** — `docker-compose.yml` มี service `redis` และตั้ง `REDIS_URL` ให้ `backend` แล้ว แต่ backend ยังรันแค่ 1 worker จึงยังไม่ได้ใช้ประโยชน์จาก pub/sub จริง (ไม่มี process อื่นให้ sync ด้วย) | ⚠️ จำเป็นก็ต่อเมื่อขยับ backend เป็นมากกว่า 1 worker/instance (เช่น Render ที่ scale เป็นหลาย instance หรือ uvicorn ที่ตั้ง `--workers > 1`) | Redis แก้ปัญหา WebSocket connection state ที่แยกกันคนละ process — ไม่มีประโยชน์ถ้ามี process เดียว |
+| CPU/Memory ของ Redis instance | `redis:8-alpine` image — footprint เบามาก (ไม่มีตัวเลขวัดจริงจาก container นี้โดยเฉพาะ แต่ Redis ทั่วไปใช้ CPU/memory ต่ำมากสำหรับ workload pub/sub + presence key ขนาดเล็กเท่านี้) | ⚠️ ประมาณการยังคงต่ำมาก แม้ที่ 50 คัน เพราะข้อมูลที่ Redis เก็บมีแค่ pub/sub message ชั่วคราว (ไม่ persist) และ presence key ขนาดเล็ก (`SET` ของ instance_id ต่อ driver, TTL 30 วินาที) — ไม่ใช่ cache ข้อมูลขนาดใหญ่ | ไม่มี persistent storage สะสม (ไม่ใช้ RDB/AOF ที่ config ไว้ในโปรเจกต์นี้) ข้อมูลทั้งหมดเป็น pub/sub แบบ fire-and-forget + presence key ที่หมดอายุเองใน 30 วินาที |
+| Storage | ไม่มีนัยสำคัญ — ไม่มีการ persist ข้อมูลลง disk (ไม่ mount volume ให้ Redis ใน `docker-compose.yml`) | เหมือนเดิม — ไม่โตตามจำนวนคัน เพราะไม่ persist | pub/sub channel และ presence key เป็น ephemeral ทั้งหมด ไม่ใช่ data store |
+| Network | 1 connection ต่อ backend worker ไปยัง Redis (pub/sub + heartbeat ทุก 10 วินาทีต่อ driver ที่ online) | ⚠️ ประมาณการเพิ่มตามจำนวน worker ไม่ใช่ตามจำนวนคันโดยตรง | แต่ละ worker เปิด 1 pub/sub connection ไม่ว่าจะมีกี่ driver ต่ออยู่กับ worker นั้น |
+| Deploy production ปัจจุบัน | **ยังไม่ได้ตั้ง `REDIS_URL` บน Render** — production ยังรันแบบ local-only เหมือนก่อนมี Redis (Render ปัจจุบัน deploy เป็น 1 instance จึงยังไม่จำเป็น) | ⚠️ ถ้าจะขยับ Render เป็น multi-instance ในอนาคต ต้องเพิ่ม managed Redis (เช่น Render Redis add-on หรือ Upstash) และตั้ง `REDIS_URL` ให้ backend ทุก instance ชี้ไปที่เดียวกัน | ไม่มี Redis ฟรี tier ติดตั้งไว้ล่วงหน้าบน Render — ต้องเพิ่มเป็น service ใหม่ถ้าจะใช้งานจริง |
+
+**สรุป:** Redis เป็นรายการ sizing ที่มีความเสี่ยง/ต้นทุนต่ำที่สุดในระบบทั้งหมด เพราะ (1) เป็น optional และ backward-compatible เต็มรูปแบบ (2) แม้เปิดใช้งานจริงก็เก็บแค่ pub/sub message ชั่วคราวและ presence key ขนาดเล็ก ไม่ใช่ data store ที่โตตามเวลา (3) ที่ scale ปัจจุบัน (10-20 คน, 1 worker) ยังไม่ได้ใช้ประโยชน์จาก Redis เลยแม้จะต่อไว้แล้วใน docker-compose
 
 ---
 
@@ -158,6 +181,7 @@ WebSocket ทั้งสองฝั่ง reconnect อัตโนมัต�
 - `POST /api/drivers/{id}/face/verify` — ครั้งเดียวก่อนเริ่มทริป
 - `POST /api/events` — ส่งทุกครั้งที่ severity เปลี่ยนระดับ (ความถี่เดียวกับที่ประมาณไว้ในหัวข้อ 3.2 คือ ⚠️ ประมาณการ 5-20 ครั้ง/driver/ชั่วโมง) — นี่คือ REST call ที่มีความถี่สูงสุดในระบบ เพราะ backend broadcast ต่อผ่าน WS ทันทีหลังรับ
 - `GET /api/events?driver_id=&severity=&from=&to=` — เรียกตามการโต้ตอบของ operator ใน dashboard (ไม่ต่อเนื่อง)
+- `GET /api/reports/drivers/summary`, `GET /api/reports/drivers/{driver_id}/history` (ค่า default `days=14`, รองรับ 1-90), `GET /api/reports/drivers/summary.pdf`, `GET /api/reports/events.csv` — เรียกเมื่อ operator เปิดหน้า reports หรือหน้ารายละเอียดคนขับ (`control-center/src/components/DriverDetail.tsx` ดึง history แบบ 14 วันคู่ขนานกับ events ทุกครั้งที่เปิดหน้า) ไม่ใช่ periodic poll เช่นกัน
 
 ไม่มี endpoint ใดที่ poll เป็น interval สั้นๆ ต่อเนื่อง จึงไม่มีภาระ REST แบบ periodic ที่ต้องคำนวณ sizing เพิ่มเติมนอกจาก event submission ที่ผูกกับอัตราการเกิด severity transition ข้างต้น
 
@@ -177,11 +201,12 @@ WebSocket ทั้งสองฝั่ง reconnect อัตโนมัต�
 | **Control Center** (Next.js 16) | Vercel (แยก project) | Free | เหมือนด้านบน | เหมือนด้านบน |
 | **Backend** (FastAPI, Docker) | Render | **Free** — "พอสำหรับ demo/final project" (`deployment.md:74`) | **Cold start:** sleep หลังไม่มี request 15 นาที, ปลุกใช้เวลา 30-60 วินาที (`deployment.md:91`) — ต้อง warm `/api/health` ล่วงหน้า 1-2 นาทีก่อน demo จริงเสมอ | Render **paid "always-on" tier** (ไม่ sleep) — จำเป็นเมื่อระบบต้องพร้อมรับ alert ตลอดเวลาแบบศูนย์ควบคุมจริง ไม่ใช่แค่ demo |
 | **Database** (PostgreSQL + pgvector) | Neon | Free — ใช้ instance เดียวกับ dev, ไม่แยก production (`deployment.md:141`) | Connection limit จำกัด (SQLAlchemy default pool อาจโดนตัดถ้า pool ใหญ่เกินที่ scale สูงขึ้น — `deployment.md:146`); storage cap ที่ `rule_models` blob เสี่ยงกินเร็วที่สุด (หัวข้อ 3.3) | Neon **paid tier** (storage/connection สูงขึ้น) + tune `pool_size`/`max_overflow` ใน `backend/app/core/db.py` อย่างชัดเจน + ⚠️ ประมาณการ ย้าย `rule_models.weights_bin` ไปเก็บใน object storage ภายนอกแทน blob-in-DB เมื่อ scale โตพอที่ ephemeral-disk ไม่ใช่ปัญหาอีกต่อไป (เช่นย้าย backend ไป host ที่มี persistent disk) |
+| **Redis** (optional pub/sub backplane) | `docker-compose.yml` เท่านั้น (`redis:8-alpine`) — **ยังไม่มีบน production** | ยังไม่ deploy บน Render — `REDIS_URL` ยังไม่ได้ตั้งค่า | ไม่มีข้อจำกัดที่กระทบ ณ ปัจจุบันเพราะยังไม่ได้ใช้งานจริงนอก local dev; footprint เบามาก (pub/sub + presence key ชั่วคราว ไม่ persist) ดูรายละเอียดหัวข้อ 2.1 | เพิ่ม managed Redis (เช่น Render Redis add-on, Upstash free/paid tier) แล้วตั้ง `REDIS_URL` บน Render **เฉพาะเมื่อ**ขยับ backend เป็นมากกว่า 1 worker/instance — ไม่จำเป็นถ้ายังรัน 1 instance |
 
 ### สรุปภาพรวม
 
 **Scale ปัจจุบัน (10-20 คนทดสอบ):** ระบบใช้ free tier ล้วนทั้ง 3 ปลายทาง (Render + Vercel × 2 + Neon) ต้นทุนรวม = 0 บาท และเพียงพอจริงเพราะสถาปัตยกรรมผลักภาระ ML inference ทั้งหมดไปที่ browser ของ client ไม่ใช่ server กลาง — backend จึงเป็นเพียง CRUD + WebSocket relay + auth ที่เบามาก ข้อจำกัดเดียวที่ต้องบริหารจัดการเชิงปฏิบัติการคือ cold start ของ Render free tier ซึ่งมี mitigation ที่ทดสอบแล้วจริง (warm `/api/health` ก่อน demo)
 
-**⚠️ ประมาณการ Fleet 10-50 คัน:** จุดที่ต้องเปลี่ยนแปลงจริงหากจะขยับไปใช้งานจริงนอกบริบทวิชา คือ (1) เปลี่ยน Render จาก free เป็น always-on tier เพราะการ sleep 15 นาทีไม่เหมาะกับศูนย์ควบคุมที่ต้องมอนิเตอร์ตลอดเวลา (2) tune database connection pool อย่างชัดเจนแทนการปล่อย default (3) ย้ายกลยุทธ์เก็บ rule model file จาก blob-in-Postgres ไปเป็น object storage ภายนอก เพื่อไม่ให้ Neon storage โตเกินควบคุมจากการ iterate โมเดลบ่อยๆ — ส่วนภาระ CPU/compute ฝั่ง backend เองแทบไม่โตตามจำนวนคันเลย เพราะ inference หนักอยู่ที่ device ของผู้ใช้แต่ละคน ตัวที่โตตามจำนวนคันจริงๆ คือจำนวน WebSocket connection พร้อมกันและจำนวน DB connection เท่านั้น
+**⚠️ ประมาณการ Fleet 10-50 คัน:** จุดที่ต้องเปลี่ยนแปลงจริงหากจะขยับไปใช้งานจริงนอกบริบทวิชา คือ (1) เปลี่ยน Render จาก free เป็น always-on tier เพราะการ sleep 15 นาทีไม่เหมาะกับศูนย์ควบคุมที่ต้องมอนิเตอร์ตลอดเวลา (2) tune database connection pool อย่างชัดเจนแทนการปล่อย default (3) ย้ายกลยุทธ์เก็บ rule model file จาก blob-in-Postgres ไปเป็น object storage ภายนอก เพื่อไม่ให้ Neon storage โตเกินควบคุมจากการ iterate โมเดลบ่อยๆ (4) เพิ่ม `UVICORN_WORKERS` เกิน 1 เมื่อจำเป็น ซึ่งทำได้ทันทีเพราะโค้ดมี Redis pub/sub backplane (`backend/app/core/ws_manager.py`, เชื่อมผ่าน `REDIS_URL` ที่ docker-compose ตั้งไว้แล้ว) รองรับอยู่ก่อนแล้ว ไม่ต้องสร้างใหม่ — ส่วนภาระ CPU/compute ฝั่ง backend เองแทบไม่โตตามจำนวนคันเลย เพราะ inference หนักอยู่ที่ device ของผู้ใช้แต่ละคน ตัวที่โตตามจำนวนคันจริงๆ คือจำนวน WebSocket connection พร้อมกันและจำนวน DB connection เท่านั้น
 
 **สิ่งที่ยังขาดและควรทำก่อนอ้างตัวเลขเหล่านี้เป็นทางการ:** ไม่มีการทำ load test/stress test ที่ scale ใดๆ มาก่อนหน้านี้ (ไม่ปรากฏใน test-plan.md) ตัวเลขในหัวข้อ 3.2 (อัตราการเกิด event), 4.3 (minimum device spec) และทุกแถวที่มี "⚠️ ประมาณการ" ในเอกสารนี้ เป็นการประมาณการจากโครงสร้างระบบเท่านั้น ไม่ใช่ผลการทดสอบภาระงานจริง — หากจะนำ DriveGuard ไปใช้งานจริงเกินระดับ prototype ควรทำ load test (จำลอง concurrent WebSocket connection และ event submission rate ตามหัวข้อ 5.1-5.2) ก่อนสรุป sizing ที่แม่นยำกว่านี้

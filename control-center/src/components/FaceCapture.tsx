@@ -76,8 +76,8 @@ export default function FaceCapture({
         ref={videoRef}
         playsInline
         muted
-        style={{ width: 240, height: 180, objectFit: "cover", borderRadius: 8 }}
-        className="mb-2 bg-dark"
+        style={{ width: 240, height: 180 }}
+        className="mb-2 bg-dark face-preview"
       />
       <div className="d-flex gap-2 flex-wrap">
         <button

@@ -360,6 +360,7 @@ graph TD
 4. ผลลัพธ์ filter แสดงเฉพาะ event ที่ตรงเงื่อนไขทั้งหมด
 5. ผู้ใช้กดปุ่ม export CSV → `GET /api/reports/events.csv` ดาวน์โหลดไฟล์ `driveguard-events.csv`
 6. ผู้ใช้กดปุ่ม export PDF → `GET /api/reports/drivers/summary.pdf` ดาวน์โหลดไฟล์ `driveguard-driver-summary.pdf` (ใช้ reportlab พร้อมฟอนต์ Noto Sans Thai bundle เอง เพื่อ render ชื่อคนขับภาษาไทยได้ถูกต้อง ไม่เป็นกล่องสี่เหลี่ยม)
+7. ผู้ใช้คลิกเข้าดูรายละเอียดคนขับรายคน (`DriverDetail.tsx`) → client เรียก `GET /api/reports/drivers/{driver_id}/history?days=14` เพิ่มเติมจากข้อมูลทริป/เหตุการณ์ที่มีอยู่แล้ว → หน้าจอแสดงส่วน "สรุปรายวันย้อนหลัง 14 วัน" ได้แก่การ์ดเปรียบเทียบวันนี้กับเมื่อวาน (จำนวนเหตุการณ์รวมพร้อม badge ▲/▼, จำนวน Watch/Warn/Critical ของวันนี้) และตารางแสดงผลรายวันย้อนหลังทั้ง 14 วัน (คอลัมน์ วันที่, ทริป, เหตุการณ์รวม, Watch, Warn, Critical) เรียงจากวันล่าสุดไปเก่าสุด — endpoint ฝั่ง backend รองรับพารามิเตอร์ `days` ได้ตั้งแต่ 1-90 วัน แต่ UI ปัจจุบันตรึงค่าไว้ที่ 14 วันเสมอ (ค่าคงที่ `HISTORY_DAYS = 14` ใน `DriverDetail.tsx`) ยังไม่มีช่องทางให้ผู้ใช้ปรับช่วงเวลาเอง
 
 **Alternative/Exception Flow:**
 
@@ -373,7 +374,7 @@ graph TD
 
 **Related REQ-ID:** REQ-5.2, REQ-5.3, REQ-5.4
 
-**หมายเหตุขอบเขต:** [SRS.md § 6](../_Documents/SRS.md) ระบุ FR ที่เกี่ยวข้องกับ UC-7 ไว้เพียง FR-5.2/FR-5.3 (สรุปสถิติ + filter) แต่ REQ-5.4 (export CSV/PDF) ก็ implement และมี UI รองรับครบแล้วเช่นกัน (`ReportsView.tsx`) จึงรวมไว้ใน Main Flow ของเอกสารนี้เพื่อความครบถ้วน แม้ตาราง Use Case สรุปเดิมใน SRS จะไม่ได้ระบุ FR-5.4 ไว้ก็ตาม
+**หมายเหตุขอบเขต:** [SRS.md § 6](../_Documents/SRS.md) ระบุ FR ที่เกี่ยวข้องกับ UC-7 ไว้เพียง FR-5.2/FR-5.3 (สรุปสถิติ + filter) แต่ REQ-5.4 (export CSV/PDF) ก็ implement และมี UI รองรับครบแล้วเช่นกัน (`ReportsView.tsx`) จึงรวมไว้ใน Main Flow ของเอกสารนี้เพื่อความครบถ้วน แม้ตาราง Use Case สรุปเดิมใน SRS จะไม่ได้ระบุ FR-5.4 ไว้ก็ตาม นอกจากนี้ endpoint `GET /api/reports/drivers/{driver_id}/history` (ดูรายละเอียดย้อนหลังรายวันของคนขับรายคนใน `DriverDetail.tsx`) เป็นความสามารถที่เพิ่มเข้ามาภายหลังเช่นกัน ไม่ปรากฏใน FR/REQ เดิมของ SRS.md/requirement.md แต่ implement และใช้งานได้ครบแล้ว
 
 ---
 

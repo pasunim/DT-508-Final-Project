@@ -1,6 +1,6 @@
 # Database Design - DriveGuard
 
-**เวอร์ชัน:** 1.0
+**เวอร์ชัน:** 1.1
 **วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [SRS.md](../_Documents/SRS.md), [requirement.md](../_Documents/requirement.md), [deployment.md](../_Documents/deployment.md)
 
@@ -13,6 +13,7 @@
 | เวอร์ชัน | วันที่ | รายละเอียดการเปลี่ยนแปลง |
 |---|---|---|
 | 1.0 | 19 ก.ค. 2569 | ฉบับแรก สร้างจากการอ่านโค้ด SQLAlchemy models + Alembic migration จริงทั้งหมด |
+| 1.1 | 19 ก.ค. 2569 | อัปเดต `events.head_pose_value` — บันทึกค่า pitch ratio จริงแล้วตั้งแต่ head pose detection (REQ-2.4) implement เสร็จ (ก่อนหน้านี้เป็น `NULL` เสมอ) |
 
 ---
 
@@ -79,7 +80,7 @@ erDiagram
         string severity "watch | warn | critical"
         float ear_value "nullable"
         float mar_value "nullable"
-        float head_pose_value "nullable, ไม่เคยถูกใช้งานจริง"
+        float head_pose_value "nullable, pitch ratio (0=ก้มสุด, ~0.5=มองตรง)"
         timestamptz created_at
     }
 
@@ -189,7 +190,7 @@ erDiagram
 | `severity` | VARCHAR | ไม่ | - | ค่าที่ใช้จริง: `"watch"`, `"warn"`, `"critical"` (ไม่มี DB-level enum) |
 | `ear_value` | FLOAT | ใช่ | `NULL` | ค่า Eye Aspect Ratio ขณะเกิดเหตุการณ์ |
 | `mar_value` | FLOAT | ใช่ | `NULL` | ค่า Mouth Aspect Ratio ขณะเกิดเหตุการณ์ |
-| `head_pose_value` | FLOAT | ใช่ | `NULL` | เตรียมไว้สำหรับ head pose (มุมก้ม/เอียงศีรษะ) — **ยังไม่ได้ implement ฝั่ง client เลย คอลัมน์นี้จึงเป็น `NULL` เสมอในข้อมูลจริงปัจจุบัน** (REQ-2.4 ยังไม่ทำ) |
+| `head_pose_value` | FLOAT | ใช่ | `NULL` | ค่า pitch ratio (มุมก้ม/เอียงศีรษะ, REQ-2.4) จาก `computePitchRatio()` ฝั่ง client — สัดส่วนระยะจมูก→คาง เทียบ หน้าผาก→คาง (~0.5 = มองตรง, ยิ่งน้อย = ยิ่งก้ม) บันทึกค่าจริงทุก event ตั้งแต่ implement head pose แล้ว (ก่อนหน้านี้เป็น `NULL` เสมอ) |
 | `created_at` | TIMESTAMPTZ | ไม่ | `now()` | เวลาที่เหตุการณ์เกิดขึ้นจริง (ใช้คำนวณ latency real-time ด้วย) |
 
 **ไม่มีคอลัมน์ `driver_id` โดยตรง** — หา driver ของ event ได้ผ่าน `events.trip_id → trips.driver_id` เท่านั้น (normalized, ไม่ denormalize เพื่อลดความเสี่ยงข้อมูลไม่ตรงกันถ้า trip ถูกย้าย driver ในอนาคต)
@@ -247,7 +248,7 @@ alembic upgrade head
 
 ## 7. ข้อควรระวัง / ช่องว่างที่รู้อยู่แล้ว
 
-- **`events.head_pose_value`** มีคอลัมน์อยู่ในฐานข้อมูลแต่ **ไม่เคยถูกเขียนค่าจริง** เพราะ head pose detection (REQ-2.4) ยังไม่ได้ implement ฝั่ง client — เป็น `NULL` เสมอในข้อมูลจริงปัจจุบัน อย่าเข้าใจผิดว่าคอลัมน์มีอยู่ = ฟีเจอร์ทำงานแล้ว
+- **`events.head_pose_value`** บันทึกค่าจริงแล้วตั้งแต่ head pose detection (REQ-2.4) implement เสร็จ — event ที่บันทึกก่อนหน้านั้น (ก่อนแก้โค้ด) จะยังเป็น `NULL` อยู่ในฐานข้อมูล ถือเป็นข้อมูลเก่าตามช่วงเวลา ไม่ใช่ข้อบ่งชี้ว่าฟีเจอร์ยังไม่ทำงาน
 - **`users.role`** และ **`events.severity`** เป็น `VARCHAR` ธรรมดา ไม่มี DB-level `CHECK`/`ENUM` constraint บังคับค่าที่ถูกต้อง — การตรวจสอบทำที่ระดับ Pydantic schema/application logic เท่านั้น หากมี bug ที่เขียนค่าอื่นเข้าไปตรงๆ ผ่าน SQL DB จะไม่ปฏิเสธ
 - **`rule_models.is_active` แบบ "มีได้แค่ 1 ตัว active"** ก็เช่นกัน บังคับที่ระดับ service (`activate()` ปิดตัวอื่นทั้งหมดก่อนเปิดตัวใหม่) ไม่ใช่ DB constraint — ถ้ามี process อื่นเขียนตรงเข้า DB ข้าม service layer อาจทำให้มีมากกว่า 1 ตัว active พร้อมกันได้ในทางทฤษฎี
 - **ไม่มี soft-delete** ในตารางไหนเลย — `DELETE` ทุกจุด (ลบ driver, ลบ face embedding, ลบ rule model) เป็นการลบถาวรจริงในฐานข้อมูล สอดคล้องกับ REQ-1.5 (right to be forgotten) ที่ต้องการให้ลบข้อมูลใบหน้าแบบถาวรจริง ไม่ใช่ flag ซ่อนไว้

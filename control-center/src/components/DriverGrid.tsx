@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SEVERITY_CONFIG, type Severity } from "@/lib/severity";
@@ -120,10 +121,13 @@ export default function DriverGrid() {
   return (
     <div className="min-vh-100">
       <header className="d-flex justify-content-between align-items-center px-3 px-md-4 py-3 border-bottom flex-wrap gap-2">
-        <div>
-          <div className="fw-bold fs-5">DriveGuard — Control Center</div>
-          <div className="small text-body-secondary">
-            {user ? `เข้าสู่ระบบเป็น ${user.email} (${user.role})` : "Control Center"}
+        <div className="d-flex align-items-center gap-2">
+          <Image src="/assets/images/icon.png" alt="DriveGuard" width={36} height={36} priority />
+          <div>
+            <div className="fw-bold fs-5">DriveGuard — Control Center</div>
+            <div className="small text-body-secondary">
+              {user ? `เข้าสู่ระบบเป็น ${user.email} (${user.role})` : "Control Center"}
+            </div>
           </div>
         </div>
         <div className="d-flex align-items-center gap-2 flex-wrap">

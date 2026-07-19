@@ -306,9 +306,10 @@ GET  /api/rule-models/active/weights.bin  → 200, application/octet-stream
 ### 3.8 Reports
 
 ```
-GET /api/reports/drivers/summary        → 200, DriverSummary[]   (operator/admin)
-GET /api/reports/drivers/summary.pdf    → 200, application/pdf   (Content-Disposition: attachment)
-GET /api/reports/events.csv             → 200, text/csv          (Content-Disposition: attachment)
+GET /api/reports/drivers/summary                  → 200, DriverSummary[]   (operator/admin)
+GET /api/reports/drivers/{driver_id}/history      → 200, DriverHistory      (operator/admin; query `days`, default 14, ต้อง 1-90 มิฉะนั้น 400; 404 ถ้าไม่พบคนขับ)
+GET /api/reports/drivers/summary.pdf              → 200, application/pdf   (Content-Disposition: attachment)
+GET /api/reports/events.csv                       → 200, text/csv          (Content-Disposition: attachment; filter: driver_id, trip_id, severity, date_from, date_to)
 ```
 
 ```json
@@ -323,6 +324,29 @@ GET /api/reports/events.csv             → 200, text/csv          (Content-Disp
   "critical_count": 4
 }
 ```
+
+`GET /api/reports/drivers/summary` ยังรับ query param เสริม `date_from`/`date_to` (datetime) เพื่อกรองช่วงเวลา — ถ้าไม่ส่งจะเป็นยอดรวมทั้งหมด (all-time) เหมือนเดิม
+
+```json
+// GET /api/reports/drivers/{driver_id}/history?days=14 ตัวอย่าง response (DriverHistory)
+{
+  "driver_id": "a1b2c3d4-...",
+  "driver_name": "สมชาย ใจดี",
+  "days": [
+    {
+      "date": "2026-07-06",
+      "trip_count": 2,
+      "event_count": 5,
+      "watch_count": 3,
+      "warn_count": 2,
+      "critical_count": 0
+    }
+    // ... รวม `days` วัน (default 14, ช่วงที่รับได้ 1-90) ทุกวันในช่วงจะมีข้อมูลเสมอแม้ไม่มีกิจกรรม (เติม 0)
+  ]
+}
+```
+
+query param `days: int = 14` ต้องอยู่ในช่วง 1-90 มิฉะนั้น 400 `"days ต้องอยู่ระหว่าง 1-90"`; 404 `"ไม่พบคนขับรายนี้"` ถ้าไม่พบ driver_id — ใช้โดย control-center ใน `DriverDetail.tsx` (ค่าคงที่ `HISTORY_DAYS = 14`) เพื่อแสดงตาราง/สรุปรายวันย้อนหลัง 14 วันในหน้า driver detail (`control-center/src/app/drivers/[id]/page.tsx`); backend รองรับ 1-90 วันแต่ UI ปัจจุบันยังไม่มีทางเลือกช่วงวันอื่น
 
 Client ดาวน์โหลดไฟล์โดย GET เป็น `blob()` แล้ว trigger browser download เอง (ดู `downloadFile()` helper ใน `control-center/src/lib/api.ts`) — ไม่มี pre-signed URL หรือ async job queue ทุกอย่างเป็น synchronous request/response
 
@@ -352,7 +376,8 @@ Base path: `/api`
 | POST | `/trips/{id}/end` | login แล้ว | 200 | 400 `TripError` |
 | POST | `/events` | login แล้ว | 201 | 403 ถ้า driver ไม่ใช่เจ้าของ trip, 400 `EventError` อื่นๆ |
 | GET | `/events` | operator/admin | 200 | - (filter: driver_id, trip_id, severity, date_from, date_to) |
-| GET | `/reports/drivers/summary` | operator/admin | 200 | - |
+| GET | `/reports/drivers/summary` | operator/admin | 200 | - (filter เสริม: date_from, date_to) |
+| GET | `/reports/drivers/{id}/history` | operator/admin | 200 | 400 days ไม่ถูกช่วง (1-90), 404 ไม่พบคนขับ |
 | GET | `/reports/drivers/summary.pdf` | operator/admin | 200 | - |
 | GET | `/reports/events.csv` | operator/admin | 200 | - |
 | GET | `/rule-models` | login แล้ว | 200 | - |
@@ -408,6 +433,14 @@ Status ที่ hook expose: `"connecting" | "connected" | "reconnecting" | "di
 - `ControlCenterManager` (backend) เก็บ connection เป็น `set[WebSocket]`, broadcast ด้วย `json.dumps(payload, default=str)` วนซ้ำบน **snapshot list ของ set** (ไม่ใช่ set ตรงๆ) เพื่อกัน `RuntimeError: Set changed size during iteration` เมื่อมี client connect/disconnect ระหว่างกำลัง await ส่งข้อความ — connection ที่ตายแล้วจะถูก prune ทิ้งอัตโนมัติ
 - `DriverConnectionManager` เก็บเป็น `dict[str, set[WebSocket]]` (keyed by `driver_id`) รองรับคนขับคนเดียวเปิดหลายอุปกรณ์/แท็บพร้อมกัน — `send_to_driver()` คืนค่า `True` ถ้ามีอย่างน้อย 1 connection ได้รับข้อความสำเร็จ ค่านี้คือที่มาของ `delivered` field ใน response ของ `POST /api/drivers/{id}/message`
 
+### 5.5 Redis Pub/Sub Backplane (Optional — สำคัญถ้า deploy หลาย backend instance)
+
+ทั้งสอง manager ข้างบน (§ 5.4) เก็บ connection state **ในหน่วยความจำของ process เดียว** เป็นค่าเริ่มต้น ถ้า integrator วางแผน deploy backend มากกว่า 1 worker/instance พร้อมกัน (เช่น scale เกิน ~20 concurrent user) ต้องทราบพฤติกรรมนี้:
+
+- ตั้ง environment variable `REDIS_URL` (เช่น `redis://redis:6379/0`) ให้ backend ทุก instance ชี้ไปที่ Redis instance เดียวกัน — `backend/app/core/ws_manager.py` จะเปลี่ยนพฤติกรรมอัตโนมัติ (ไม่ต้องแก้โค้ด/config อื่น): `broadcast()`/`send_to_driver()` จะ publish เข้า Redis channel ควบคู่กับส่ง local ปกติ และแต่ละ instance จะ subscribe รับ broadcast จาก instance อื่นมาส่งต่อ local connection ของตัวเอง
+- **ผลต่อ `delivered` field:** ถ้าไม่ตั้ง `REDIS_URL` และ deploy หลาย instance, `POST /api/drivers/{id}/message` อาจตอบ `delivered: false` ทั้งที่คนขับ online จริง (แค่ต่ออยู่คนละ instance กับที่รับ request) — ถ้าตั้ง `REDIS_URL` แล้ว ระบบจะเช็ค presence ข้าม instance ก่อนสรุปผล (`is_online_anywhere()`) ทำให้ `delivered` แม่นยำขึ้นในสภาพแวดล้อม multi-instance
+- **ไม่ตั้งค่านี้ก็ได้ถ้ารัน 1 instance** — พฤติกรรมเดิมทุกประการ (local-only) ไม่มีผลกระทบต่อ integrator ที่ deploy แบบ single-instance เหมือนที่ระบบ production ปัจจุบันเป็นอยู่ (ยังไม่ได้ตั้ง `REDIS_URL` บน Render)
+
 ---
 
 ## 6. Rate Limits / Quotas
@@ -430,7 +463,7 @@ Status ที่ hook expose: `"connecting" | "connected" | "reconnecting" | "di
 | Refresh token | ⚠️ ไม่มี — token หมดอายุใน 24 ชม. ต้อง login ใหม่ทั้งหมด |
 | API versioning | ⚠️ ไม่มี — ไม่มี prefix เช่น `/api/v1/` ทุก endpoint อยู่ใต้ `/api/` เฉยๆ การเปลี่ยน schema แบบ breaking change จะไม่มีกลไก backward-compat |
 | OpenAPI/Swagger docs | FastAPI สร้างให้อัตโนมัติที่ `/docs` (Swagger UI) และ `/openapi.json` โดย default — ยังไม่ได้ตรวจสอบว่าปิดหรือ custom ใน `main.py` สำหรับ production ⚠️ ควรตรวจสอบก่อน deploy จริงว่าต้องการเปิดเผย schema นี้แบบ public หรือไม่ |
-| Automated integration test สำหรับ endpoint เหล่านี้ | ⚠️ ไม่พบหลักฐานว่ามี test suite อัตโนมัติครอบคลุม endpoint ทั้งหมดในเอกสารนี้ — การยืนยันพฤติกรรม error/status code ต่างๆ ในเอกสารนี้อ้างอิงจากการอ่านโค้ด source โดยตรง ไม่ใช่จากผลการรัน automated test หรือ stress test ควรเขียน integration test เพิ่มก่อนพึ่งพา behavior นี้ใน production จริง |
+| Automated integration test สำหรับ endpoint เหล่านี้ | ✅ มีแล้ว — `backend/tests/` (pytest, 52 tests) ครอบคลุม auth, authorization/IDOR (`test_authz.py`), face enroll/verify/delete, trip lifecycle, event validation, rule model management, และ reports export ส่วนใหญ่ของ endpoint ในหัวข้อ 4 จึงมี automated regression coverage แล้ว ไม่ใช่แค่การอ่านโค้ด source อีกต่อไป — เสริมด้วย Playwright E2E (`e2e/tests/`, 16 tests) ที่ทดสอบ flow ข้าม service จริงสำหรับ login ทั้ง 3 role, dashboard, และ export report รายละเอียดเต็มดูที่ [11-Test-Scripts-and-Results.md § 1, § 1A](./11-Test-Scripts-and-Results.md) — ยังไม่มี dedicated stress/load test (ดู [11-Test-Scripts-and-Results.md § 3](./11-Test-Scripts-and-Results.md#3-stress-test)) |
 | CORS | อนุญาตเฉพาะ origin ที่ตั้งไว้ (`http://localhost:3000,http://localhost:3002` เป็น default) — client จากโดเมนอื่นต้องเพิ่ม origin ใน `cors_origins` config ฝั่ง backend ก่อนเรียกได้ |
 | Production secret guard | Backend จะ **ปฏิเสธ start** (`RuntimeError`) ถ้า `environment=="production"` แต่ยังใช้ dev JWT secret ค่า default (`"dev-only-secret-change-me-in-production"`) — เป็นกลไกกันลืมตั้งค่า secret ก่อน deploy จริง |
 

@@ -24,7 +24,7 @@ export function useFaceRecognition() {
     setStatus("loading");
     setError("");
     try {
-      const faceapi = await import("face-api.js");
+      const faceapi = await import("@vladmandic/face-api");
       await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
       await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
       await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
@@ -39,7 +39,7 @@ export function useFaceRecognition() {
   /** สกัด descriptor 128 มิติจาก video/image element — คืน null ถ้าไม่พบใบหน้า */
   const extractDescriptor = useCallback(
     async (input: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement) => {
-      const faceapi = await import("face-api.js");
+      const faceapi = await import("@vladmandic/face-api");
       const detection = await faceapi
         .detectSingleFace(input, new faceapi.TinyFaceDetectorOptions())
         .withFaceLandmarks()

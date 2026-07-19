@@ -1,36 +1,28 @@
-:root {
-  --dg-radius: 0.9rem;
-  --dg-radius-sm: 0.6rem;
-  --dg-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
-  --dg-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.08);
-  --dg-transition: 150ms ease;
-}
-
 html,
 body {
   height: 100%;
   margin: 0;
+  font-family: var(--dg-font-sans), "IBM Plex Sans Thai", system-ui, sans-serif;
+  font-size: var(--dg-text-base);
+  color: var(--dg-text-primary);
+  background: var(--dg-bg-canvas);
   transition: background-color var(--dg-transition), color var(--dg-transition);
 }
 
-/* ---- พื้นหลังต่อธีม (แทนการ hardcode สีเดียวแบบเดิม) ---- */
-[data-bs-theme="dark"] body {
-  background: #05070d;
-}
-
-[data-bs-theme="light"] body {
-  background: #f4f6fb;
+* {
+  border-color: var(--dg-border);
 }
 
 .theme-toggle .btn {
-  transition: all var(--dg-transition);
+  transition: all var(--dg-transition-fast);
 }
 
 /* ---- การ์ด/กล่องหลัก ---- */
 .card {
-  border-radius: var(--dg-radius);
+  background-color: var(--dg-bg-surface);
+  border-radius: var(--dg-radius-md);
   box-shadow: var(--dg-shadow-sm);
-  border: 1px solid var(--bs-border-color);
+  border: 1px solid var(--dg-border);
 }
 
 .camera-frame {
@@ -38,99 +30,184 @@ body {
   width: 100%;
   aspect-ratio: 4 / 3;
   max-height: 70vh;
-  border-radius: var(--dg-radius);
+  border-radius: var(--dg-radius-md);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: var(--dg-shadow);
-}
-
-[data-bs-theme="dark"] .camera-frame {
-  background: #10131c;
-  border: 2px solid rgba(255, 255, 255, 0.08);
-}
-
-[data-bs-theme="light"] .camera-frame {
-  background: #e9edf5;
-  border: 2px solid rgba(0, 0, 0, 0.08);
+  box-shadow: var(--dg-shadow-md);
+  background: var(--dg-bg-surface-2);
+  border: 2px solid var(--dg-border);
 }
 
 .camera-frame__placeholder {
-  font-size: 0.95rem;
+  font-size: var(--dg-text-sm);
   text-align: center;
-  padding: 1rem;
+  padding: var(--dg-space-4);
+  color: var(--dg-text-muted);
 }
 
-[data-bs-theme="dark"] .camera-frame__placeholder {
-  color: rgba(255, 255, 255, 0.4);
+.face-preview {
+  border-radius: var(--dg-radius-md);
+  object-fit: cover;
 }
 
-[data-bs-theme="light"] .camera-frame__placeholder {
-  color: rgba(0, 0, 0, 0.4);
-}
-
+/* ---- Status: เต็มพื้นที่ อ่านออกในสายตาเดียวขณะขับ (research: glanceability) ---- */
 .status-badge {
-  font-size: 1.05rem;
-  padding: 0.6rem 1.1rem;
-  border-radius: var(--dg-radius-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  transition: background-color var(--dg-transition);
+  font-size: var(--dg-text-lg);
+  padding: var(--dg-space-3) var(--dg-space-5);
+  border-radius: var(--dg-radius-md);
+  font-weight: var(--dg-weight-semibold);
+  letter-spacing: 0.01em;
+  transition: background-color var(--dg-transition), color var(--dg-transition);
+}
+
+.status-badge.status-normal {
+  background-color: var(--dg-status-normal-bg);
+  color: var(--dg-status-normal-text);
+  border: 2px solid var(--dg-status-normal-border);
+}
+.status-badge.status-watch {
+  background-color: var(--dg-status-watch-bg);
+  color: var(--dg-status-watch-text);
+  border: 2px solid var(--dg-status-watch-border);
+}
+.status-badge.status-warn {
+  background-color: var(--dg-status-warn-bg);
+  color: var(--dg-status-warn-text);
+  border: 2px solid var(--dg-status-warn-solid);
+}
+.status-badge.status-critical {
+  background-color: var(--dg-status-critical-solid);
+  color: #fff;
+  border: 2px solid var(--dg-status-critical-solid);
+}
+
+/* ---- Badge เล็ก (event log ฯลฯ) ใช้สี token เดียวกันแต่ขนาดกะทัดรัด ---- */
+.badge.status-normal {
+  background-color: var(--dg-status-normal-bg);
+  color: var(--dg-status-normal-text);
+  border: 1px solid var(--dg-status-normal-border);
+}
+.badge.status-watch {
+  background-color: var(--dg-status-watch-bg);
+  color: var(--dg-status-watch-text);
+  border: 1px solid var(--dg-status-watch-border);
+}
+.badge.status-warn {
+  background-color: var(--dg-status-warn-bg);
+  color: var(--dg-status-warn-text);
+  border: 1px solid var(--dg-status-warn-solid);
+}
+.badge.status-critical {
+  background-color: var(--dg-status-critical-solid);
+  color: #fff;
 }
 
 .pulse-critical {
-  animation: pulse-critical 1s ease-in-out infinite;
+  animation: pulse-critical 1.2s ease-in-out infinite;
 }
 
 @keyframes pulse-critical {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.55);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.5);
   }
   50% {
-    box-shadow: 0 0 0 14px rgba(220, 53, 69, 0);
+    box-shadow: 0 0 0 12px rgba(220, 38, 38, 0);
   }
 }
 
 .metric-chip {
   border-radius: var(--dg-radius-sm);
-  padding: 0.35rem 0.65rem;
+  padding: var(--dg-space-2) var(--dg-space-3);
   font-family: var(--font-geist-mono, monospace);
-  font-size: 0.8rem;
+  font-size: var(--dg-text-xs);
+  background: var(--dg-bg-surface-2);
+  color: var(--dg-text-secondary);
+  border: 1px solid var(--dg-border);
 }
 
-[data-bs-theme="dark"] .metric-chip {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-[data-bs-theme="light"] .metric-chip {
-  background: rgba(0, 0, 0, 0.05);
-}
-
+/* ---- ปุ่ม: touch target ใหญ่กว่า floor ของ HIG/Material เพราะใช้ในรถ ---- */
 .btn {
   border-radius: var(--dg-radius-sm);
-  transition: transform 100ms ease, box-shadow var(--dg-transition);
+  font-weight: var(--dg-weight-medium);
+  min-height: var(--dg-touch-min);
+  transition: transform 100ms ease, box-shadow var(--dg-transition-fast), background-color var(--dg-transition-fast);
 }
 
 .btn:active {
   transform: scale(0.98);
 }
 
+.btn-primary {
+  background-color: var(--dg-accent);
+  border-color: var(--dg-accent);
+}
+
+.btn-primary:hover {
+  background-color: var(--dg-accent-hover);
+  border-color: var(--dg-accent-hover);
+}
+
+/* ปุ่มหลัก (เริ่ม/จบทริป) — สูงเป็นพิเศษ กันกดพลาดตอนรถสั่น */
+.btn-lg {
+  min-height: var(--dg-touch-primary);
+  font-size: var(--dg-text-md);
+}
+
 .form-control,
 .form-select {
   border-radius: var(--dg-radius-sm);
+  min-height: var(--dg-touch-min);
+  border-color: var(--dg-border);
+  background-color: var(--dg-bg-surface);
+  color: var(--dg-text-primary);
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--dg-accent);
+  box-shadow: 0 0 0 3px var(--dg-accent-bg);
+}
+
+.form-label {
+  color: var(--dg-text-secondary);
+  font-weight: var(--dg-weight-medium);
+  font-size: var(--dg-text-sm);
+}
+
+.text-body-secondary {
+  color: var(--dg-text-secondary) !important;
+}
+
+.alert {
+  border-radius: var(--dg-radius-md);
+}
+
+.alert-danger {
+  background-color: var(--dg-status-critical-bg);
+  color: var(--dg-status-critical-text);
+  border-color: var(--dg-status-critical-border);
+}
+
+.alert-warning {
+  background-color: var(--dg-status-warn-bg);
+  color: var(--dg-status-warn-text);
+  border-color: var(--dg-status-warn-border);
+}
+
+.alert-info {
+  background-color: var(--dg-status-watch-bg);
+  color: var(--dg-status-watch-text);
+  border-color: var(--dg-status-watch-border);
 }
 
 /* ---- Responsive: มือถือ ---- */
 @media (max-width: 576px) {
-  :root {
-    --dg-radius: 0.75rem;
-  }
-
   .container {
-    padding-left: 0.85rem;
-    padding-right: 0.85rem;
+    padding-left: var(--dg-space-3);
+    padding-right: var(--dg-space-3);
   }
 
   .camera-frame {
@@ -139,18 +216,13 @@ body {
   }
 
   .status-badge {
-    font-size: 0.9rem;
-    padding: 0.5rem 0.8rem;
-  }
-
-  .btn-lg {
-    padding: 0.7rem 1rem;
-    font-size: 1rem;
+    font-size: var(--dg-text-md);
+    padding: var(--dg-space-2) var(--dg-space-4);
   }
 
   .metric-chip {
     font-size: 0.72rem;
-    padding: 0.3rem 0.5rem;
+    padding: var(--dg-space-1) var(--dg-space-2);
   }
 }
 

@@ -2,7 +2,7 @@ import csv
 import io
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -10,11 +10,12 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import func, select
+from sqlalchemy import cast, func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.types import Date
 
 from app.models import Driver, Event, Trip
-from app.schemas.report import DriverSummary
+from app.schemas.report import DailyDriverStat, DriverHistory, DriverSummary
 from app.services.event_service import query_events
 
 # reportlab ไม่มีฟอนต์ที่รองรับภาษาไทยติดมาด้วย (ชื่อคนขับภาษาไทยจะกลายเป็นกล่องสี่เหลี่ยม)
@@ -39,26 +40,35 @@ def _driver_names_by_trip(db: Session, events: list[Event]) -> dict[uuid.UUID, s
     return {t.id: driver_by_id.get(trip_driver[t.id], "-") for t in trips}
 
 
-def driver_summary(db: Session) -> list[DriverSummary]:
+def driver_summary(
+    db: Session,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> list[DriverSummary]:
     """สรุปจำนวนทริป/เหตุการณ์รายคนขับ (REQ-5.2) - LEFT JOIN เพื่อให้คนขับที่ยังไม่เคย
-    มีทริปเลยยังปรากฏในผลลัพธ์ด้วยค่า 0 แทนที่จะหายไปจากรายงาน"""
-    trip_counts = (
-        select(Trip.driver_id, func.count(Trip.id).label("trip_count"))
-        .group_by(Trip.driver_id)
-        .subquery()
-    )
-    event_counts = (
-        select(
-            Trip.driver_id.label("driver_id"),
-            func.count(Event.id).label("event_count"),
-            func.count(Event.id).filter(Event.severity == "watch").label("watch_count"),
-            func.count(Event.id).filter(Event.severity == "warn").label("warn_count"),
-            func.count(Event.id).filter(Event.severity == "critical").label("critical_count"),
-        )
-        .join(Event, Event.trip_id == Trip.id)
-        .group_by(Trip.driver_id)
-        .subquery()
-    )
+    มีทริปเลยยังปรากฏในผลลัพธ์ด้วยค่า 0 แทนที่จะหายไปจากรายงาน
+
+    date_from/date_to กรองตาม Trip.started_at (ทริป) และ Event.created_at (เหตุการณ์)
+    เพื่อดูสรุปเฉพาะช่วงที่สนใจ แทนยอดสะสมทั้งหมดตลอดกาล"""
+    trip_stmt = select(Trip.driver_id, func.count(Trip.id).label("trip_count"))
+    if date_from is not None:
+        trip_stmt = trip_stmt.where(Trip.started_at >= date_from)
+    if date_to is not None:
+        trip_stmt = trip_stmt.where(Trip.started_at <= date_to)
+    trip_counts = trip_stmt.group_by(Trip.driver_id).subquery()
+
+    event_stmt = select(
+        Trip.driver_id.label("driver_id"),
+        func.count(Event.id).label("event_count"),
+        func.count(Event.id).filter(Event.severity == "watch").label("watch_count"),
+        func.count(Event.id).filter(Event.severity == "warn").label("warn_count"),
+        func.count(Event.id).filter(Event.severity == "critical").label("critical_count"),
+    ).join(Event, Event.trip_id == Trip.id)
+    if date_from is not None:
+        event_stmt = event_stmt.where(Event.created_at >= date_from)
+    if date_to is not None:
+        event_stmt = event_stmt.where(Event.created_at <= date_to)
+    event_counts = event_stmt.group_by(Trip.driver_id).subquery()
 
     stmt = (
         select(
@@ -88,6 +98,64 @@ def driver_summary(db: Session) -> list[DriverSummary]:
         )
         for row in rows
     ]
+
+
+def driver_history(
+    db: Session,
+    driver_id: uuid.UUID,
+    days: int = 14,
+) -> DriverHistory:
+    """ประวัติรายวันย้อนหลัง N วันของคนขับหนึ่งคน (เทียบวันนี้กับวันก่อนหน้าได้) —
+    เติมวันที่ไม่มีเหตุการณ์เป็นแถว 0 ทั้งหมด เพื่อให้กราฟ/ตารางต่อเนื่องไม่มีวันขาดหาย"""
+    driver = db.get(Driver, driver_id)
+    if driver is None:
+        raise ValueError("ไม่พบคนขับรายนี้")
+
+    today = datetime.now().date()
+    start_date = today - timedelta(days=days - 1)
+
+    day_col = cast(Event.created_at, Date).label("day")
+    trip_day_col = cast(Trip.started_at, Date).label("day")
+
+    trip_counts = (
+        select(trip_day_col, func.count(Trip.id).label("trip_count"))
+        .where(Trip.driver_id == driver_id, Trip.started_at >= start_date)
+        .group_by(trip_day_col)
+        .subquery()
+    )
+    event_counts = (
+        select(
+            day_col,
+            func.count(Event.id).label("event_count"),
+            func.count(Event.id).filter(Event.severity == "watch").label("watch_count"),
+            func.count(Event.id).filter(Event.severity == "warn").label("warn_count"),
+            func.count(Event.id).filter(Event.severity == "critical").label("critical_count"),
+        )
+        .join(Trip, Event.trip_id == Trip.id)
+        .where(Trip.driver_id == driver_id, Event.created_at >= start_date)
+        .group_by(day_col)
+        .subquery()
+    )
+
+    trip_by_day = {row.day: row.trip_count for row in db.execute(select(trip_counts)).all()}
+    event_by_day = {row.day: row for row in db.execute(select(event_counts)).all()}
+
+    day_stats = []
+    for offset in range(days):
+        d = start_date + timedelta(days=offset)
+        ev = event_by_day.get(d)
+        day_stats.append(
+            DailyDriverStat(
+                date=d,
+                trip_count=trip_by_day.get(d, 0),
+                event_count=ev.event_count if ev else 0,
+                watch_count=ev.watch_count if ev else 0,
+                warn_count=ev.warn_count if ev else 0,
+                critical_count=ev.critical_count if ev else 0,
+            )
+        )
+
+    return DriverHistory(driver_id=driver.id, driver_name=driver.name, days=day_stats)
 
 
 def events_to_csv(
@@ -125,10 +193,14 @@ def events_to_csv(
     return buffer.getvalue()
 
 
-def driver_summary_pdf(db: Session) -> bytes:
+def driver_summary_pdf(
+    db: Session,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> bytes:
     """สร้างรายงานสรุปสถิติรายคนขับเป็น PDF (REQ-5.4) - ใช้ตารางสรุปแทนการ dump
     event ดิบทั้งหมด เพราะเหมาะกับการพิมพ์/นำเสนอมากกว่า"""
-    summary = driver_summary(db)
+    summary = driver_summary(db, date_from, date_to)
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4)

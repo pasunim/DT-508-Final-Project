@@ -19,19 +19,19 @@
 ระบบมี 3 ส่วน สื่อสารกันผ่าน 2 ประเภท interface หลัก:
 
 ```
-┌─────────────────┐                                    ┌──────────────────┐
-│  driver-client   │──── REST (JSON, Bearer JWT) ──────▶│                  │
-│  (Next.js 16)    │◀─── WS /api/ws/driver ─────────────│     backend      │
+┌───────────────────┐                                    ┌──────────────────┐
+│  driver-client    │──── REST (JSON, Bearer JWT) ──────▶│                  │
+│  (Next.js 16)     │◀─── WS /api/ws/driver ─────────────│     backend      │
 │                   │                                    │    (FastAPI)     │
 │  - getUserMedia   │──── REST multipart (upload) ──────▶│                  │
 │  - mediapipe WASM │                                    │  PostgreSQL      │
 │  - face-api.js    │                                    │  + pgvector      │
-└──────────────────┘                                    └──────────────────┘
-┌──────────────────┐                                            ▲
+└───────────────────┘                                    └──────────────────┘
+┌───────────────────┐                                            ▲
 │  control-center   │──── REST (JSON, Bearer JWT) ───────────────┤
-│  (Next.js 16)      │◀─── WS /api/ws/control-center ────────────┤
-│                    │──── REST (binary: CSV/PDF download) ──────┘
-└──────────────────┘
+│  (Next.js 16)     │◀─── WS /api/ws/control-center ─────────────┤
+│                   │──── REST (binary: CSV/PDF download) ───────┘
+└───────────────────┘
 ```
 
 - **REST API** (หมวด 2): CRUD ข้อมูล, auth, ทริป, event, รายงาน, rule model — ใช้ JSON เป็นหลัก ยกเว้นบางจุดที่ระบุไว้ในหมวด 4
@@ -78,8 +78,9 @@ Payload ของ JWT มีอย่างน้อย `sub` (user id), `role` 
 | 14 | `POST /events` | บันทึกเหตุการณ์ความง่วง + broadcast ผ่าน WS ทันที | `require_auth` | `EventCreate`: `trip_id`, `severity` (`watch`/`warn`/`critical`), `ear_value: float\|null`, `mar_value: float\|null`, `head_pose_value: float\|null` | `EventOut`: `id`, `trip_id`, `severity`, `ear_value`, `mar_value`, `head_pose_value`, `created_at` | **201**; **403** ถ้า driver ไม่ได้ผูกกับคนขับ (`"บัญชีนี้ไม่ได้ผูกกับคนขับรายใด"`) หรือไม่ใช่เจ้าของทริป (ข้อความมีคำว่า `"ไม่มีสิทธิ์"` — กัน IDOR); `400` สำหรับ `EventError` อื่น |
 | 15 | `GET /events` | ค้นหาเหตุการณ์ | `require_operator` | query: `driver_id?`, `trip_id?`, `severity?`, `date_from?`, `date_to?` | `list[EventOut]` | 200 |
 | 16 | `POST /drivers/{driver_id}/message` | Operator ส่งข้อความ/ระดับความสำคัญถึงคนขับ | `require_operator` | `MessageCreate`: `text` (1–500 ตัวอักษร), `severity` (`info`/`warn`/`critical`, default `info`) | `MessageSendResult`: `delivered: bool` | 200; `404` `"ไม่พบคนขับ"` — **ไม่ error** ถ้าคนขับ offline แค่ตอบ `delivered: false` |
-| 17 | `GET /reports/drivers/summary` | สรุปสถิติรายคนขับ | `require_operator` | – | `list[DriverSummary]`: `driver_id`, `driver_name`, `trip_count`, `event_count`, `watch_count`, `warn_count`, `critical_count` | 200 |
-| 18 | `GET /reports/drivers/summary.pdf` | Export รายงานสรุปเป็น PDF | `require_operator` | – | binary stream, `Content-Type: application/pdf`, `Content-Disposition: attachment; filename=driveguard-driver-summary.pdf` | 200 |
+| 17 | `GET /reports/drivers/summary` | สรุปสถิติรายคนขับ | `require_operator` | query (optional): `date_from?`, `date_to?` (datetime — กรอง `Trip.started_at`/`Event.created_at`; ไม่ระบุ = สรุปทั้งหมดตั้งแต่ต้น) | `list[DriverSummary]`: `driver_id`, `driver_name`, `trip_count`, `event_count`, `watch_count`, `warn_count`, `critical_count` | 200 |
+| 17b | `GET /reports/drivers/{driver_id}/history` | สรุปสถิติรายวันย้อนหลังของคนขับรายคน (เติมทุกวันในช่วง แม้ไม่มีข้อมูลก็ใส่ 0 ไม่ให้ขาดช่วง) | `require_operator` | path: `driver_id`; query: `days: int = 14` (ต้อง `1 ≤ days ≤ 90`) | `DriverHistory`: `driver_id`, `driver_name`, `days: DailyDriverStat[]` โดยแต่ละ `DailyDriverStat` มี `date`, `trip_count`, `event_count`, `watch_count`, `warn_count`, `critical_count` | 200; `400` `"days ต้องอยู่ระหว่าง 1-90"`; `404` `"ไม่พบคนขับรายนี้"` |
+| 18 | `GET /reports/drivers/summary.pdf` | Export รายงานสรุปเป็น PDF | `require_operator` | query (optional): `date_from?`, `date_to?` (เดียวกับ #17) | binary stream, `Content-Type: application/pdf`, `Content-Disposition: attachment; filename=driveguard-driver-summary.pdf` | 200 |
 | 19 | `GET /reports/events.csv` | Export เหตุการณ์เป็น CSV | `require_operator` | query เดียวกับ #15 | text stream, `Content-Type: text/csv`, `Content-Disposition: attachment; filename=driveguard-events.csv` | 200 |
 | 20 | `GET /rule-models` | รายชื่อ rule model ที่อัปโหลดไว้ | `require_auth` | – | `list[RuleModelOut]`: `id`, `name`, `is_active`, `created_at` | 200 |
 | 21 | `POST /rule-models` | อัปโหลด rule model ใหม่ | `require_admin` | **multipart/form-data**: `name` (Form), `model_json` (File — `model.json` ของ TFJS), `weights` (File — `.bin` weight shard) | `RuleModelOut` | **201**; `400` (`RuleModelError`) |

@@ -4,21 +4,25 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { SEVERITY_CONFIG, type Severity } from "@/lib/severity";
 import {
+  fetchDriverHistory,
   fetchDrivers,
   fetchEvents,
   sendMessageToDriver,
   type Driver,
   type DriverEvent,
+  type DriverHistory,
 } from "@/lib/api";
 import { useAuthGuard } from "@/lib/useAuthGuard";
 import ThemeToggle from "@/components/ThemeToggle";
 
 const PAGE_SIZE = 10;
+const HISTORY_DAYS = 14;
 
 export default function DriverDetail({ driverId }: { driverId: string }) {
   const { ready } = useAuthGuard();
   const [driver, setDriver] = useState<Driver | null>(null);
   const [events, setEvents] = useState<DriverEvent[]>([]);
+  const [history, setHistory] = useState<DriverHistory | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
@@ -33,12 +37,14 @@ export default function DriverDetail({ driverId }: { driverId: string }) {
     setError("");
     try {
       // ใช้ fetchDrivers แล้วหา (เพราะ list ถูก cache ง่าย + endpoint get เดี่ยวก็มี)
-      const [drivers, evts] = await Promise.all([
+      const [drivers, evts, hist] = await Promise.all([
         fetchDrivers(),
         fetchEvents({ driver_id: driverId }),
+        fetchDriverHistory(driverId, HISTORY_DAYS),
       ]);
       setDriver(drivers.find((d) => d.id === driverId) ?? null);
       setEvents(evts);
+      setHistory(hist);
     } catch (err) {
       setError(err instanceof Error ? err.message : "โหลดข้อมูลไม่สำเร็จ");
     } finally {
@@ -180,6 +186,101 @@ export default function DriverDetail({ driverId }: { driverId: string }) {
             </div>
           </div>
         </section>
+
+        {history && (
+          <section className="mb-4">
+            <h2 className="h6 text-body-secondary">
+              สรุปรายวันย้อนหลัง {HISTORY_DAYS} วัน
+            </h2>
+            {(() => {
+              const days = history.days;
+              const today = days[days.length - 1];
+              const yesterday = days.length >= 2 ? days[days.length - 2] : null;
+              const diff = yesterday ? today.event_count - yesterday.event_count : null;
+              return (
+                <>
+                  <div className="row g-3 mb-3">
+                    <div className="col-6 col-md-3">
+                      <div className="card h-100">
+                        <div className="card-body">
+                          <div className="small text-body-secondary">วันนี้ — เหตุการณ์ทั้งหมด</div>
+                          <div className="fs-4 fw-bold">{today.event_count}</div>
+                          {diff !== null && (
+                            <div
+                              className={`small ${diff > 0 ? "text-danger" : diff < 0 ? "text-success" : "text-body-secondary"}`}
+                            >
+                              {diff > 0 ? `▲ +${diff}` : diff < 0 ? `▼ ${diff}` : "เท่าเดิม"}{" "}
+                              เทียบเมื่อวาน
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="col-6 col-md-3">
+                      <div className="card h-100">
+                        <div className="card-body">
+                          <div className="small text-body-secondary">วันนี้ — Watch</div>
+                          <div className="fs-4 fw-bold">{today.watch_count}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="col-6 col-md-3">
+                      <div className="card h-100">
+                        <div className="card-body">
+                          <div className="small text-body-secondary">วันนี้ — Warn</div>
+                          <div className="fs-4 fw-bold">{today.warn_count}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="col-6 col-md-3">
+                      <div className="card h-100">
+                        <div className="card-body">
+                          <div className="small text-body-secondary">วันนี้ — Critical</div>
+                          <div className="fs-4 fw-bold text-danger">{today.critical_count}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="table-responsive">
+                    <table className="table table-sm table-hover align-middle">
+                      <thead>
+                        <tr>
+                          <th>วันที่</th>
+                          <th>ทริป</th>
+                          <th>เหตุการณ์รวม</th>
+                          <th>Watch</th>
+                          <th>Warn</th>
+                          <th>Critical</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[...days].reverse().map((d) => (
+                          <tr key={d.date}>
+                            <td className="small">
+                              {new Date(d.date).toLocaleDateString("th-TH", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </td>
+                            <td>{d.trip_count}</td>
+                            <td>{d.event_count}</td>
+                            <td>{d.watch_count}</td>
+                            <td>{d.warn_count}</td>
+                            <td className={d.critical_count > 0 ? "text-danger fw-semibold" : undefined}>
+                              {d.critical_count}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
+          </section>
+        )}
 
         <section>
           <h2 className="h6 text-body-secondary">ประวัติเหตุการณ์ (จากฐานข้อมูลจริง)</h2>

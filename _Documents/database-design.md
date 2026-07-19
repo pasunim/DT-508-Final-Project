@@ -1,6 +1,6 @@
 # Database Design - DriveGuard
 
-**เวอร์ชัน:** 1.1
+**เวอร์ชัน:** 1.2
 **วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [SRS.md](./SRS.md), [requirement.md](./requirement.md), [deployment.md](./deployment.md)
 
@@ -12,6 +12,7 @@
 |---|---|---|
 | 1.0 | 19 ก.ค. 2569 | ฉบับแรก สร้างจากการอ่านโค้ด SQLAlchemy models + Alembic migration จริงทั้งหมด |
 | 1.1 | 19 ก.ค. 2569 | อัปเดต `events.head_pose_value` — บันทึกค่า pitch ratio จริงแล้วตั้งแต่ head pose detection (REQ-2.4) implement เสร็จ (ก่อนหน้านี้เป็น `NULL` เสมอ) |
+| 1.2 | 19 ก.ค. 2569 | เพิ่มหมายเหตุเรื่อง test database แยกต่างหาก (§ 5) ที่ใช้รัน automated pytest suite (`backend/tests/`, 52 tests) และหมายเหตุว่า Redis (เพิ่มเป็น service ใหม่ใน docker-compose) ไม่เกี่ยวข้องกับ schema นี้เพราะเป็น pub/sub backplane ล้วนๆ ไม่เก็บข้อมูลถาวร (§ 5) |
 
 ---
 
@@ -222,6 +223,10 @@ erDiagram
 | `vector` (pgvector) | `face_embeddings.embedding` | `CREATE EXTENSION IF NOT EXISTS vector` (รันอัตโนมัติในตอนต้นของ migration แรก `eedafcdb03e7`) |
 
 ถ้าใช้ [Neon](https://neon.tech) เป็น database เชื่อมต่อ — extension `pgvector` มีให้ใช้งานในตัวอยู่แล้ว ไม่ต้องติดตั้งเพิ่ม (ดู [deployment.md § 4](./deployment.md))
+
+**Test database แยกต่างหาก:** automated backend test suite (`backend/tests/`, 52 pytest tests — ดู [test-plan.md § 2.1](./test-plan.md#21-สภาพแวดล้อมทดสอบอัตโนมัติ-backend-pytest)) รันกับ PostgreSQL + pgvector **คนละฐานข้อมูล** จาก dev/Neon โดยเฉพาะ ป้องกันไม่ให้ข้อมูลทดสอบไปปนกับข้อมูล dev จริง แต่ละ test รันในทรานแซกชันที่ rollback ทิ้งเมื่อจบเสมอ (transaction-rollback-per-test) จึงไม่ทิ้งข้อมูลค้างในฐานข้อมูลทดสอบข้าม test schema เดียวกับที่ระบุในเอกสารนี้ทุกประการ (ผ่าน Alembic migration ชุดเดียวกัน)
+
+**Redis ไม่เกี่ยวข้องกับ schema นี้:** `docker-compose.yml` เพิ่ม service `redis` สำหรับให้ `ws_manager.py` ใช้เป็น pub/sub backplane ของ WebSocket broadcast ข้าม backend process (ดู [deployment.md § 7.1](./deployment.md#71-redis--pubsub-backplane-สำหรับ-websocket-broadcast-ข้าม-process-optional-scale-readiness)) — Redis ใช้เป็น message broker ชั่วคราวเท่านั้น **ไม่เก็บข้อมูลถาวรใดๆ** ที่เกี่ยวข้องกับ schema ในเอกสารนี้ ไม่มีตาราง/schema เพิ่มเติมจาก Redis
 
 ---
 

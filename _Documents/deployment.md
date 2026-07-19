@@ -1,6 +1,6 @@
 # Deployment Guide - DriveGuard
 
-**เวอร์ชัน:** 1.1
+**เวอร์ชัน:** 1.2
 **วันที่:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [SRS.md](./SRS.md), [development-plan.md](./development-plan.md)
 
@@ -178,23 +178,56 @@ Neon instance ที่ใช้อยู่ตอนนี้ (`neondb`) มี
 | `JWT_SECRET`          | Render (backend)                       | ค่าลับยาวสุ่มขึ้นมา เช่นจาก `openssl rand -hex 32` — **ต้องตั้งคู่กับ `ENVIRONMENT=production`** (ไม่งั้นใครก็ปลอม token admin ได้ด้วย secret ที่ commit อยู่ใน repo) |
 | `CORS_ORIGINS`        | Render (backend)                       | `https://driver-client-xxxx.vercel.app,https://control-center-xxxx.vercel.app`                                                         |
 | `NEXT_PUBLIC_API_URL` | Vercel (driver-client, control-center) | `https://driveguard-backend.onrender.com` (client แปลงเป็น `wss://` เองสำหรับ WebSocket - ไม่มี `NEXT_PUBLIC_WS_URL` แยก)                                                                                              |
+| `REDIS_URL`           | Render (backend) — ไม่บังคับ           | `redis://...` — ถ้าไม่ตั้ง backend ทำงานแบบ local-memory-only (WS ใช้ได้ปกติที่ 1 worker); ต้องตั้งถ้าจะรัน `UVICORN_WORKERS` มากกว่า 1 หรือหลาย instance (ดู `backend/app/core/ws_manager.py`) |
 
 ห้าม commit ค่าจริงของตัวแปรเหล่านี้ลง git - ตั้งผ่าน dashboard ของ Render/Vercel โดยตรงเท่านั้น (`backend/.env` อยู่ใน `.gitignore` แล้ว)
 
-## 7. รันในเครื่อง local ด้วย docker-compose (ทางเลือกสำหรับ dev/demo ออฟไลน์)
+## 7. รันทั้งระบบด้วย docker-compose (ทางเลือก all-in-one สำหรับ dev/demo/self-host)
 
-นอกจาก deploy production แล้ว มี `docker-compose.yml` ที่ root สำหรับรัน backend + PostgreSQL(pgvector) ครบชุดในเครื่อง โดยไม่ต้องต่อ Neon (เหมาะกับ dev/demo ที่ไม่มีเน็ต):
+นอกจาก deploy แบบแยก service (Render/Vercel/Neon) แล้ว มี `docker-compose.yml` ที่ root สำหรับรัน **ครบทั้ง 5 service** ในเครื่องเดียว โดยไม่ต้องต่อ Neon หรือติดตั้ง Node/Python เอง (เหมาะกับ dev/demo ที่ไม่มีเน็ต หรือ self-host จริง):
 
 ```bash
 # ที่ root ของ repo
-docker compose up --build        # สร้าง+รัน db (pgvector pg18) + backend, migration รันอัตโนมัติ
-# backend: http://localhost:8000  (health: /api/health)
-# db:      localhost:5432          (driveguard/driveguard/driveguard)
+docker compose up --build
+# สร้าง+รัน redis + db (pgvector pg18) + backend + driver-client + control-center
+
+docker compose exec backend python -m app.seed   # seed admin/operator ครั้งแรก
+
+# driver-client:   http://localhost:3000
+# control-center:  http://localhost:3002  (login: admin@driveguard.app / admin123)
+# backend:         http://localhost:8000  (health: /api/health)
+# db:              localhost:5432          (driveguard/driveguard/driveguard)
+# redis:           localhost:6379          (pub/sub backplane ให้ backend ใช้ — ไม่มี UI)
 
 docker compose down               # หยุด — ข้อมูลยังอยู่ใน named volume driveguard_pgdata
 docker compose down -v            # หยุด + ล้างข้อมูลทั้งหมด
 ```
 
-- ใช้ **named volume `driveguard_pgdata`** — ข้อมูลคงอยู่ข้าม `down`/`up` (ทดสอบแล้ว)
-- local dev **ไม่ต้องตั้ง `ENVIRONMENT=production`** จึงใช้ `JWT_SECRET` dev default ได้ (สะดวกตอน dev)
-- frontend ทั้ง 2 แอปยังรันแยกด้วย `npm run dev` เหมือนเดิม ชี้ `NEXT_PUBLIC_API_URL=http://localhost:8000`
+**ยืนยันแล้วด้วยการทดสอบจริง** (ไม่ใช่แค่ทฤษฎี):
+- build ผ่านทั้ง 3 image (backend, driver-client, control-center) — ทั้ง 2 frontend ใช้ `output: "standalone"` (multi-stage Dockerfile, non-root user, ~300-350MB ต่อ image)
+- ทุก service ขึ้นและเชื่อมต่อกันได้ครบ รวมถึง **WebSocket real-time** (control-center แสดง "เชื่อมต่อแล้ว (real-time)" ผ่าน standalone server จริง ไม่ใช่ dev server)
+- ใช้ **named volume `driveguard_pgdata`** — ข้อมูลคงอยู่ข้าม `down`/`up` แม้ทั้ง 5 container ถูกลบแล้วสร้างใหม่ (ทดสอบ full-stack redeploy: login ยังทำงานได้โดยไม่ต้อง seed ซ้ำ)
+- migration เป็น **no-op** ถ้า schema ตรงกับที่ migrate ไปแล้ว — redeploy จึงไม่มีความเสี่ยงทำลายข้อมูลเดิม
+
+**DB strategy:** local dev (รันแยก `npm run dev`/`uvicorn --reload`) แนะนำให้ต่อ **Neon** ตาม `backend/.env` ตามปกติ (เร็วกว่า ไม่ต้องรัน Postgres เอง) — ส่วน `docker compose up` ใช้ **Postgres ของ compose เอง** (`DATABASE_URL` ถูก override โดย compose, `.env` ที่มี Neon ถูก `.dockerignore` จึงไม่หลุดเข้า image) — local dev ไม่ต้องตั้ง `ENVIRONMENT=production` จึงใช้ `JWT_SECRET` dev default ได้
+
+**Concurrency:** DB connection pool ตั้งไว้ที่ `pool_size=10, max_overflow=20` (รวม 30 connection ต่อ backend process) ทดสอบแล้วรองรับ 40 concurrent request พร้อมกันได้ — เกินพอสำหรับเป้าหมาย ~20 ผู้ใช้พร้อมกัน `UVICORN_WORKERS` ตั้งเป็น `1` โดยตั้งใจ (ปรับผ่าน env ได้) เพราะ WebSocket connection manager เก็บ state ใน memory process เดียว — scale เกิน 1 worker/instance ต้องเพิ่ม Redis pub/sub backplane ก่อน (ดู § 7.1 ด้านล่าง — ตอนนี้เพิ่มแล้วเป็น optional)
+
+**Security:** dependency ทั้ง 3 service ผ่าน CVE scan แล้ว (`pip-audit`, `npm audit`) ไม่มีช่องโหว่ที่รู้จักค้างอยู่ ณ วันที่ตรวจ — backend อัปเกรดเป็น `fastapi==0.139.2`/`starlette==1.3.1`/`pyjwt==2.13.0`/`python-dotenv==1.2.2`, frontend ใช้ `overrides` บังคับ `node-fetch@^2.7.0`/`postcss@^8.5.10` ที่ patch แล้ว
+
+### 7.1 Redis — pub/sub backplane สำหรับ WebSocket broadcast ข้าม process (optional, scale-readiness)
+
+เพิ่ม service `redis` (image `redis:8-alpine`) ใน `docker-compose.yml` เพื่อให้ `app/core/ws_manager.py` broadcast event ข้าม **หลาย backend process/instance** ได้ (เตรียมพร้อมสำหรับ scale เกิน `UVICORN_WORKERS=1` หรือรันหลาย instance ข้างหลัง load balancer ในอนาคต) — **ไม่ใช่สิ่งที่จำเป็นสำหรับการทำงานปกติ**: ระบบปัจจุบันรันแบบ single-worker (ตามที่บันทึกไว้ใน § "Concurrency" ด้านบน) และทำงานได้ครบถ้วนโดยไม่มี Redis เลย
+
+**วิธีทำงาน:**
+- ถ้าตั้ง env var `REDIS_URL` (เช่น `redis://redis:6379/0` ใน compose หรือ `redis://localhost:6379/0` ตอน dev) — `ws_manager.py` จะ publish/subscribe ผ่าน Redis เพื่อให้ instance อื่นที่มี client subscribe อยู่ broadcast ต่อได้เช่นกัน
+- ถ้า**ไม่ตั้ง** `REDIS_URL` เลย — ระบบ fallback เป็น **local-only broadcast เหมือนเดิมทุกประการ** (พฤติกรรมเดียวกับก่อนมี Redis) — **backward compatible 100%** ไม่กระทบ deployment เดิมที่ยังไม่ได้ตั้งตัวแปรนี้
+- ยืนยันด้วยการทดสอบจริงแบบ 2-process: รัน backend 2 process ชี้ไป Redis เดียวกัน แล้วยืนยันว่า event ที่เกิดที่ process หนึ่ง broadcast ไปถึง client ที่ต่ออยู่กับอีก process ได้จริง (ดู [test-plan.md § TC-4.4-03](./test-plan.md#tc-4-4-03--scale-readiness-broadcast-ข้าม-backend-process-ผ่าน-redis-pub-sub))
+
+**Environment variable ที่เกี่ยวข้อง:**
+
+| ตัวแปร | จำเป็นไหม | ค่าใน docker-compose | ค่าถ้า deploy แยก (Render) |
+|---|---|---|---|
+| `REDIS_URL` | ไม่จำเป็น (optional) | `redis://redis:6379/0` (ตั้งให้อัตโนมัติใน compose) | ไม่ต้องตั้งถ้ารันแบบ single-worker/instance เดียว — ถ้าจะ scale เกิน 1 worker ในอนาคตต้องเพิ่ม Redis service แยกต่างหาก (เช่น Render Redis หรือ Upstash) แล้วตั้งค่านี้ |
+
+การ deploy ปัจจุบันผ่าน Render (§ 2) ยังคงรันแบบ single-worker (`UVICORN_WORKERS=1`) จึง**ไม่จำเป็นต้องเพิ่ม Redis service บน Render** ตอนนี้ — Redis เป็นเพียงการเตรียมความพร้อมสำหรับการ scale ในอนาคต ไม่ใช่ requirement ของ deployment ปัจจุบัน

@@ -1,6 +1,6 @@
 # Test Plan - DriveGuard
 
-**เวอร์ชัน:** 1.2
+**เวอร์ชัน:** 1.3
 **วันที่ปรับปรุงล่าสุด:** 19 กรกฎาคม 2569
 **เอกสารที่เกี่ยวข้อง:** [requirement.md](./requirement.md), [SRS.md](./SRS.md), [database-design.md](./database-design.md)
 
@@ -8,12 +8,17 @@
 
 **สถานะโค้ด ณ วันที่เขียนเอกสารนี้:** อ้างอิงจากการอ่านโค้ดจริงใน `backend/app/api/`, `backend/app/services/`, `driver-client/src/`, `control-center/src/` — endpoint/error message/ปุ่มที่ระบุในเอกสารนี้เป็นของจริงในโค้ด ไม่ใช่ spec ตั้งต้น หากโค้ดมีการแก้ไขหลังจากนี้ ให้ตรวจสอบและอัปเดตเอกสารนี้ตามไปด้วย
 
+> **อัปเดต v1.3 — มี automated test suite จริงแล้ว (ก่อนหน้านี้เป็น manual test plan ล้วน):** Test case ทั้งหมดด้านล่าง (TC-1.x ถึง TC-7.x) ยังคงเป็น**เอกสารอ้างอิงเชิง manual/exploratory testing** ที่ใช้ตอน demo หรือ regression ด้วยมือ แต่ตอนนี้มี **automated test suite ครอบคลุม 3 ชั้นจริงแล้ว รวม 94 tests**: (1) **Backend** — `backend/tests/` 52 pytest tests (`test_auth.py` 6, `test_authz.py` 10 รวม IDOR regression, `test_face_recognition.py` 8 รวม enroll/verify/delete ด้วย euclidean distance, `test_trips_and_events.py` 8, `test_rule_models.py` 7, `test_reports_export.py` 13 รวม CSV/PDF) รันด้วย pgvector test database แยกจาก dev/Neon โดยเฉพาะ ใช้ transaction-rollback-per-test (แต่ละ test รันในทรานแซกชันที่ rollback ทิ้งเมื่อจบ ไม่ทิ้งข้อมูลค้างข้าม test) — ดู [§ 2.1 ทดสอบ backend อัตโนมัติ](#21-สภาพแวดล้อมทดสอบอัตโนมัติ-backend-pytest) (2) **Frontend unit tests** — `driver-client/src/lib/*.test.ts` ด้วย Vitest 26 tests (`drowsiness.test.ts` 18 ครอบคลุม EAR/MAR/head-pose threshold + severity escalation state machine, `eventQueue.test.ts` 8 ครอบคลุม offline retry queue) (3) **E2E** — `e2e/` ด้วย Playwright 16 tests ครอบคลุม login ทั้ง 3 role (admin/operator/driver), operator dashboard, drivers management, reports export, driver-client login/ready-screen — **ตั้งใจไม่ automate** flow กล้อง/face-verify/liveness/drowsiness-detection เพราะต้องใช้กล้องจริง (ยังคงทดสอบด้วยมือเท่านั้นตามที่ระบุใน [§ 1 ขอบเขตการทดสอบ](#1-ขอบเขตการทดสอบ) — เป็นขอบเขตที่ตกลงกันไว้แล้ว ไม่ใช่ gap) รายละเอียดวิธีรันแต่ละชุดอยู่ที่ [§ 2.1-2.3](#2-สภาพแวดล้อมทดสอบ-test-environment)
+
 ---
 
 ## สารบัญ
 
 - [1. ขอบเขตการทดสอบ](#1-ขอบเขตการทดสอบ)
 - [2. สภาพแวดล้อมทดสอบ (Test Environment)](#2-สภาพแวดล้อมทดสอบ-test-environment)
+  - [2.1 Backend (pytest)](#21-สภาพแวดล้อมทดสอบอัตโนมัติ-backend-pytest)
+  - [2.2 Frontend unit (Vitest)](#22-สภาพแวดล้อมทดสอบอัตโนมัติ-frontend-unit-vitest)
+  - [2.3 E2E (Playwright)](#23-สภาพแวดล้อมทดสอบอัตโนมัติ-e2e-playwright)
 - [3. Test Data ชุดหลัก](#3-test-data-ชุดหลัก)
 - [4. Test Scenarios (ภาพรวม End-to-End)](#4-test-scenarios-ภาพรวม-end-to-end)
 - [5. Test Cases แบบละเอียด](#5-test-cases-แบบละเอียด)
@@ -30,9 +35,17 @@
 
 ## 1. ขอบเขตการทดสอบ
 
-ทดสอบ 3 ส่วนของระบบร่วมกัน: `backend` (FastAPI, ทดสอบผ่าน `curl`/Postman หรือ automated test), `driver-client` (Next.js, ทดสอบผ่านเบราว์เซอร์จริงด้วยกล้อง), `control-center` (Next.js, ทดสอบผ่านเบราว์เซอร์จริง) — ครอบคลุมทุก REQ ใน [requirement.md](./requirement.md) (ไม่มี REQ ที่ยังไม่ implement เหลือแล้ว — ดู [requirement.md § สถานะการพัฒนาจริงเทียบรายข้อ](./requirement.md#สถานะการพัฒนาจริงเทียบรายข้อ))
+ทดสอบ 3 ส่วนของระบบร่วมกัน: `backend` (FastAPI, มี automated pytest suite + ทดสอบเสริมผ่าน `curl`/Postman), `driver-client` (Next.js, มี Vitest unit test สำหรับ logic ล้วน + Playwright E2E สำหรับ login/ready-screen + ทดสอบผ่านเบราว์เซอร์จริงด้วยกล้องสำหรับ flow ที่เหลือ), `control-center` (Next.js, มี Playwright E2E + ทดสอบผ่านเบราว์เซอร์จริง) — ครอบคลุมทุก REQ ใน [requirement.md](./requirement.md) (ไม่มี REQ ที่ยังไม่ implement เหลือแล้ว — ดู [requirement.md § สถานะการพัฒนาจริงเทียบรายข้อ](./requirement.md#สถานะการพัฒนาจริงเทียบรายข้อ))
 
-**ไม่อยู่ในขอบเขต:** load testing ระดับ production scale, penetration testing เชิงลึก, การทดสอบบนอุปกรณ์มือถือทุกรุ่น (ทดสอบ responsive เบื้องต้นเท่านั้น)
+**สรุปชั้นการทดสอบอัตโนมัติ (94 automated tests รวม):**
+
+| ชั้น | เครื่องมือ | จำนวน test | ที่ตั้งไฟล์ |
+|---|---|---|---|
+| Backend API/service | pytest | 52 | `backend/tests/` |
+| Frontend unit (logic ล้วน) | Vitest | 26 | `driver-client/src/lib/*.test.ts` |
+| End-to-end (browser) | Playwright | 16 | `e2e/tests/` |
+
+**ไม่อยู่ในขอบเขต:** load testing ระดับ production scale, penetration testing เชิงลึก, การทดสอบบนอุปกรณ์มือถือทุกรุ่น (ทดสอบ responsive เบื้องต้นเท่านั้น) — และ **โดยตั้งใจ ไม่ automate flow ที่ต้องใช้กล้องจริง** (face enroll/verify, liveness check, EAR/MAR/head-pose drowsiness detection แบบ end-to-end ในเบราว์เซอร์) เพราะ Playwright ไม่มีกล้องจริงให้ป้อนภาพสด (`getUserMedia` จำลองด้วยไฟล์วิดีโอได้ในทางเทคนิค แต่ไม่สะท้อนพฤติกรรมจริงของ mediapipe/face-api.js) — เป็น **ขอบเขตที่ตกลงกันไว้แล้วอย่างชัดเจน ไม่ใช่ช่องว่างที่ยังไม่ได้ทำ** flow เหล่านี้ยังคงต้องทดสอบด้วยมือผ่านกล้องจริงตาม TC กลุ่ม 1 (บางส่วน)/2/3 (บางส่วน) ด้านล่างเสมอ
 
 ---
 
@@ -43,9 +56,41 @@
 | Backend | `http://localhost:8000` (รันตาม README.md § เริ่มต้นใช้งาน) |
 | Driver Client | `http://localhost:3000` |
 | Control Center | `http://localhost:3002` |
-| Database | PostgreSQL local หรือ Neon (มี `pgvector` extension) พร้อม seed ผ่าน `python -m app.seed` |
-| กล้อง | เว็บแคมจริง (ทดสอบ face verify / EAR-MAR ต้องใช้กล้องจริง จำลองด้วยภาพนิ่งไม่ได้เพราะต้องมี live video stream) |
+| Database (dev/manual test) | PostgreSQL local หรือ Neon (มี `pgvector` extension) พร้อม seed ผ่าน `python -m app.seed` |
+| กล้อง | เว็บแคมจริง (ทดสอบ face verify / EAR-MAR ต้องใช้กล้องจริง จำลองด้วยภาพนิ่งไม่ได้เพราะต้องมี live video stream — และเป็นเหตุผลที่ flow เหล่านี้ไม่ถูก automate ใน E2E ด้วย) |
 | เบราว์เซอร์ที่แนะนำ | Chrome/Edge ล่าสุด (รองรับ `getUserMedia`/WASM เต็มรูปแบบ) |
+
+### 2.1 สภาพแวดล้อมทดสอบอัตโนมัติ — backend (pytest)
+
+`backend/tests/` ใช้ **PostgreSQL + pgvector แยกฐานข้อมูลต่างหาก** จาก dev/Neon โดยเฉพาะ (กันข้อมูลทดสอบไปปนกับข้อมูล dev จริง) แต่ละ test รันอยู่ใน **DB transaction ที่ rollback ทิ้งเมื่อจบ test เสมอ** (transaction-rollback-per-test ผ่าน fixture ใน `conftest.py`) ทำให้ทุก test เป็นอิสระต่อกัน ไม่ต้อง teardown ข้อมูลเอง และรันซ้ำได้โดยไม่สะสมขยะ
+
+```bash
+cd backend
+pytest                     # รันทั้งหมด 52 tests
+pytest tests/test_authz.py # รันเฉพาะไฟล์ (เช่น IDOR/authorization regression)
+```
+
+ครอบคลุม: auth (login/JWT), authorization/IDOR regression (กันคนขับปลอม event ใส่ทริปคนอื่น, กัน driver อ่าน report คนอื่น ฯลฯ), face embedding enroll/verify/delete (เทียบ euclidean distance จริง), trip lifecycle, event validation, rule model upload/validate/activate, reports CSV/PDF export
+
+### 2.2 สภาพแวดล้อมทดสอบอัตโนมัติ — frontend unit (Vitest)
+
+```bash
+cd driver-client
+npm run test        # หรือ vitest run — รัน 26 tests ใน src/lib/*.test.ts
+```
+
+ครอบคลุม logic ล้วนที่ไม่ต้องพึ่ง browser API จริง (ไม่ต้อง mock กล้อง): เกณฑ์ threshold ของ EAR/MAR/head-pose ใน `classify()`, state machine ของการยกระดับ severity (escalation), และ `eventQueue.ts` (คิว retry เมื่อออฟไลน์)
+
+### 2.3 สภาพแวดล้อมทดสอบอัตโนมัติ — E2E (Playwright)
+
+```bash
+cd e2e
+npx playwright test          # รัน 16 tests ทั้งหมด
+npx playwright test driver-client   # เฉพาะ driver-client
+npx playwright test control-center  # เฉพาะ control-center
+```
+
+ครอบคลุม: login ทั้ง 3 role (admin/operator/driver) รวม negative case (role ผิด, password ผิด, session persist ข้าม reload, logout), operator dashboard (แสดงการ์ดคนขับ, คลิกดูรายละเอียด), drivers management page, reports export (CSV + PDF), driver-client ready screen หลัง login — **ไม่ครอบคลุม** ขั้นตอนกล้อง/face-verify/liveness/drowsiness-detection ตามที่ระบุใน § 1
 
 ---
 
@@ -417,6 +462,12 @@
 - **Expected Result:** ไม่มี error `RuntimeError: Set changed size during iteration` ฝั่ง backend; connection ที่เหลือทุกตัวยังได้รับ broadcast ครบถ้วนไม่มีตัวไหนหลุด/ล้มทั้งชุด (`ws_manager.py` iterate บน snapshot ของ connection set ไม่ใช่ set ตัวจริงระหว่าง broadcast)
 - **REQ Ref:** REQ-4.2, REQ-4.4 (Concurrency/Reliability)
 
+#### TC-4.4-03 — [Scale-readiness] Broadcast ข้าม backend process ผ่าน Redis pub/sub
+- **Precondition:** รัน backend **2 process แยกกัน** (เช่น 2 terminal, คนละ port) โดยตั้ง `REDIS_URL` ชี้ไป Redis instance เดียวกันทั้งคู่ (`docker compose up redis` หรือ Redis local) — control-center เปิด 1 แท็บต่อไปยัง process A, driver-client login และส่ง event ไปยัง process B
+- **Steps:** ทำให้ severity ของคนขับขึ้นเป็น `warn`/`critical` ผ่าน process B (ที่ driver-client ต่ออยู่) แล้วสังเกตว่า control-center ที่ต่อกับ process A เห็น event นั้นหรือไม่
+- **Expected Result:** control-center เห็น event ทันทีแม้ event เกิดขึ้นและถูกบันทึกที่คนละ backend process กัน — ยืนยันว่า `ws_manager.py` publish/subscribe ผ่าน Redis สำเร็จข้าม process จริง (ทดสอบยืนยันแล้วด้วย 2-process จริง ไม่ใช่แค่ mock) — **หมายเหตุ:** Redis เป็น pub/sub backplane สำหรับ scale-readiness เท่านั้น ไม่ใช่ requirement ที่ต้องมีสำหรับการทำงานปกติแบบ single-worker (ถ้าไม่ตั้ง `REDIS_URL` ระบบ fallback เป็น local-only broadcast เหมือนเดิมทุกประการ ตาม TC-4.4-02)
+- **REQ Ref:** REQ-4.2 (Scale-readiness — ไม่ผูก REQ-ID เดิมโดยตรง เป็น infra เสริมที่ไม่กระทบ backward compatibility)
+
 ---
 
 ### TC กลุ่ม 5: Data & Reporting
@@ -436,6 +487,23 @@
 - **Precondition:** มีคนขับใหม่ที่ยังไม่เคยเริ่มทริป
 - **Steps:** เปิดหน้า `/reports`
 - **Expected Result:** แถวของคนขับคนนี้แสดง `trip_count = 0, event_count = 0` (ไม่ error, ไม่ใช่ค่าว่าง/null ที่ทำให้ตารางพัง — ยืนยัน LEFT JOIN ทำงานถูกต้อง)
+- **REQ Ref:** REQ-5.2 (Negative/Edge Case)
+
+#### TC-5.2-03 — ดูสรุปรายวันย้อนหลัง 14 วันของคนขับรายบุคคล
+- **Precondition:** login เป็น operator/admin; สมชายมี event กระจายในช่วง 14 วันที่ผ่านมา
+- **Steps:** เปิดหน้า DriverDetail ของสมชาย (`control-center/src/app/drivers/[id]/page.tsx`) → ดูส่วน "สรุปรายวันย้อนหลัง 14 วัน"
+- **Test Data:** `GET /api/reports/drivers/{driver_id}/history?days=14`
+- **Expected Result:** `200` คืน `DriverHistory { driver_id, driver_name, days[] }` ครบ 14 วันไม่มีวันขาดหาย (เติม 0 ให้วันที่ไม่มีข้อมูล); การ์ดสรุปวันนี้เทียบเมื่อวานแสดง diff ▲/▼ ถูกต้อง; ตารางย้อนหลังเรียงใหม่→เก่า พร้อม highlight สีแดงในคอลัมน์ Critical เมื่อ > 0
+- **REQ Ref:** REQ-5.2
+
+#### TC-5.2-04 — [Negative] `days` นอกช่วงที่รองรับ (1-90)
+- **Steps:** เรียก `GET /api/reports/drivers/{driver_id}/history?days=0` และ `?days=91`
+- **Expected Result:** ทั้งสองกรณีตอบ `400`, `detail: "days ต้องอยู่ระหว่าง 1-90"`
+- **REQ Ref:** REQ-5.2 (Negative/Edge Case)
+
+#### TC-5.2-05 — [Negative] เรียกประวัติของคนขับที่ไม่มีอยู่จริง
+- **Steps:** เรียก `GET /api/reports/drivers/{driver_id}/history` ด้วย `driver_id` ที่ไม่มีในระบบ
+- **Expected Result:** `404`, `detail: "ไม่พบคนขับรายนี้"`
 - **REQ Ref:** REQ-5.2 (Negative/Edge Case)
 
 #### TC-5.3-01 — Filter ประวัติเหตุการณ์ตามเงื่อนไข
@@ -613,7 +681,7 @@
 | REQ-4.3 | TC-4.3-01, TC-4.3-02 |
 | REQ-4.4 | TC-4.4-01, TC-4.4-02 |
 | REQ-5.1 | TC-5.1-01 |
-| REQ-5.2 | TC-5.2-01, TC-5.2-02 |
+| REQ-5.2 | TC-5.2-01, TC-5.2-02, TC-5.2-03, TC-5.2-04, TC-5.2-05 |
 | REQ-5.3 | TC-5.3-01, TC-5.3-02 |
 | REQ-5.4 | TC-5.4-01, TC-5.4-02 |
 | REQ-6.1 | TC-6.1-01, TC-6.1-02, TC-6.1-03 |
@@ -626,3 +694,5 @@
 | REQ-7.5 | *(✅ — มี `docker-compose.yml` (pgvector pg18 + named volume); ทดสอบจริง: `docker compose up` รัน migration ครบ, insert data, `down`/`up` ข้อมูลยังอยู่ ตาม deployment.md § 7)* |
 
 **หมายเหตุ:** REQ-2.4 (head pose) และ REQ-2.7 (liveness check) implement ครบแล้ว (ดู [requirement.md § สถานะการพัฒนาจริงเทียบรายข้อ](./requirement.md#สถานะการพัฒนาจริงเทียบรายข้อ)) — ทุก REQ-ID ใน requirement.md มี test case ครอบคลุมแล้วอย่างน้อย 1 กรณี ไม่มีข้อใดขาด test case อีกต่อไป
+
+**สรุปว่า test case ไหนมี automated test คู่ขนานแล้ว (94 automated tests รวม — ดู § 2.1-2.3):** ส่วนใหญ่ของ TC กลุ่ม 1 (auth/authz), 5 (reporting), 6 (rule model), 7 (security/non-functional) มี pytest คู่ขนานใน `backend/tests/` แล้ว (โดยเฉพาะ TC-7.4-xx ทั้งหมดตรงกับ `test_authz.py`) — TC กลุ่ม 2/3 บางส่วน (threshold ของ EAR/MAR/head-pose, escalation logic, event queue) มี Vitest คู่ขนานใน `driver-client/src/lib/*.test.ts` — TC ที่เกี่ยวกับ login/dashboard/drivers-management/reports export มี Playwright E2E คู่ขนาน — TC ที่เกี่ยวกับกล้องจริง (enroll/verify ใบหน้า, liveness, drowsiness detection แบบ end-to-end ในเบราว์เซอร์) **ยังคงเป็น manual-only ตามขอบเขตที่ตกลงไว้** (ดู § 1) ไม่มีแผนจะ automate ในอนาคตอันใกล้เพราะข้อจำกัดของการจำลองกล้องจริง

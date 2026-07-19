@@ -1,28 +1,46 @@
-# docker-compose สำหรับรัน DriveGuard backend + PostgreSQL(pgvector) แบบ local ครบชุด (REQ-7.5)
-# ใช้ named volume ให้ข้อมูลคงอยู่ข้ามการ down/up (persist ตาม acceptance criteria)
+# docker-compose รัน DriveGuard ครบทั้งระบบด้วยคำสั่งเดียว (REQ-7.5):
+#   - db             PostgreSQL 18 + pgvector (named volume persist ข้าม down/up)
+#   - redis          pub/sub backplane ให้ WebSocket broadcast ทำงานข้าม worker/instance ได้
+#                    (เผื่อ scale เกิน 1 worker ในอนาคต — ตอนนี้ 1 worker ยังไม่จำเป็นต้องมีก็ได้)
+#   - backend        FastAPI (รัน migration อัตโนมัติตอน start)
+#   - driver-client  Next.js standalone  → http://localhost:3000
+#   - control-center Next.js standalone → http://localhost:3002
 #
 # รัน:  docker compose up --build
 # หยุด: docker compose down            (ข้อมูลยังอยู่ใน volume)
 # ล้างข้อมูลด้วย: docker compose down -v
 #
-# production ใช้ Neon (managed Postgres) แทน service db นี้ — ตั้ง DATABASE_URL ชี้ไป Neon
-# แล้วไม่ต้องรัน service db (ดู deployment.md)
+# production deploy backend ผ่าน Render + Neon (Postgres) ได้เช่นกัน (ดู deployment.md)
+# — frontend จะ deploy ผ่าน Vercel หรือรัน Docker image นี้ก็ได้
 
 services:
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   db:
     image: pgvector/pgvector:pg18
     environment:
-      POSTGRES_USER: driveguard
-      POSTGRES_PASSWORD: driveguard
-      POSTGRES_DB: driveguard
+      # ค่า default เป็น driveguard/driveguard สำหรับ local dev — production ควร override
+      # ผ่าน .env (เช่น POSTGRES_PASSWORD=<ค่าลับ>) พร้อมแก้ DATABASE_URL ของ backend ให้ตรง
+      POSTGRES_USER: ${POSTGRES_USER:-driveguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-driveguard}
+      POSTGRES_DB: ${POSTGRES_DB:-driveguard}
     ports:
       - "5432:5432"
     volumes:
       # Postgres 18+ image แนะนำให้ mount ที่ /var/lib/postgresql (ไม่ใช่ /data เดิม)
       # แล้ววาง data ใน subdirectory เอง — ดู docker-library/postgres#37
+      # named volume นี้ทำให้ข้อมูลคงอยู่ข้าม down/up และ redeploy (migration เป็น no-op ถ้า migrate แล้ว)
       - driveguard_pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U driveguard -d driveguard"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-driveguard} -d $${POSTGRES_DB:-driveguard}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -30,15 +48,45 @@ services:
   backend:
     build: ./backend
     environment:
-      # ต่อ db service ใน network เดียวกัน (host = ชื่อ service "db")
-      DATABASE_URL: postgresql+psycopg://driveguard:driveguard@db:5432/driveguard
-      # local dev: ไม่ต้องตั้ง ENVIRONMENT=production จึงใช้ jwt_secret dev default ได้
+      # compose/prod ต่อ db service ในเครือข่ายเดียวกัน (host = ชื่อ service "db")
+      # — คนละตัวกับ dev ที่ backend/.env ชี้ไป Neon (env var นี้ override .env และ .env ถูก
+      #   dockerignore จึงไม่หลุดเข้า image) ดังนั้น dev=Neon, compose/prod=Postgres ตัวนี้
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-driveguard}:${POSTGRES_PASSWORD:-driveguard}@db:5432/${POSTGRES_DB:-driveguard}
+      # production จริงควรตั้ง ENVIRONMENT=production + JWT_SECRET (ค่าลับ) ผ่าน .env หรือ
+      # secret ของ orchestrator — local dev/demo ไม่ตั้งก็ได้ (ใช้ jwt_secret dev default)
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-in-production}
       CORS_ORIGINS: http://localhost:3000,http://localhost:3002
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  driver-client:
+    build:
+      context: ./driver-client
+      args:
+        # NEXT_PUBLIC_API_URL ถูก inline ตอน build — browser (บน host) คุยกับ backend
+        # ที่ publish port 8000 จึงใช้ localhost:8000 ไม่ใช่ http://backend:8000
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  control-center:
+    build:
+      context: ./control-center
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3002:3000"
+    depends_on:
+      - backend
 
 volumes:
   driveguard_pgdata:

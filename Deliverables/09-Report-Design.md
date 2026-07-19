@@ -16,16 +16,17 @@
 
 ## 1. ภาพรวมและ Report Inventory
 
-ระบบ DriveGuard มีรายงานทั้งหมด **4 รายการ** แบ่งเป็นรายงานบนหน้าจอ 2 รายการ และรายงาน export เป็นไฟล์ 2 รายการ ทุกรายงานเข้าถึงได้เฉพาะผู้ใช้ role `admin` หรือ `operator` เท่านั้น (ผ่าน dependency `require_operator` ใน `backend/app/core/deps.py:45-51` — ถ้า role ไม่ใช่ `admin`/`operator` จะตอบ **403 Forbidden** พร้อมข้อความ `"ต้องมีสิทธิ์ admin หรือ operator"`) ยกเว้นตารางประวัติเหตุการณ์รายคนขับที่อยู่ในหน้า `DriverDetail` ซึ่งใช้ auth guard ระดับหน้าเว็บ (ทุก role ที่ login แล้วเข้าหน้านี้ได้ แต่ query ข้อมูลจริงยังผ่าน endpoint ที่จำกัด role เช่นกัน)
+ระบบ DriveGuard มีรายงานทั้งหมด **5 รายการ** แบ่งเป็นรายงานบนหน้าจอ 3 รายการ และรายงาน export เป็นไฟล์ 2 รายการ ทุกรายงานเข้าถึงได้เฉพาะผู้ใช้ role `admin` หรือ `operator` เท่านั้น (ผ่าน dependency `require_operator` ใน `backend/app/core/deps.py` — ถ้า role ไม่ใช่ `admin`/`operator` จะตอบ **403 Forbidden** พร้อมข้อความ `"ต้องมีสิทธิ์ admin หรือ operator"`) ยกเว้นตารางประวัติเหตุการณ์รายคนขับที่อยู่ในหน้า `DriverDetail` ซึ่งใช้ auth guard ระดับหน้าเว็บ (ทุก role ที่ login แล้วเข้าหน้านี้ได้ แต่ query ข้อมูลจริงยังผ่าน endpoint ที่จำกัด role เช่นกัน)
 
 | # | ชื่อรายงาน | ที่มา (Endpoint) | รูปแบบ | ผู้ใช้งาน (Role) | REQ Ref |
 |---|---|---|---|---|---|
-| 1 | สรุปสถิติรายคนขับ (Driver Summary) | `GET /api/reports/drivers/summary` | หน้าจอ (ตาราง HTML) | admin, operator | REQ-5.2 |
+| 1 | สรุปสถิติรายคนขับ (Driver Summary) | `GET /api/reports/drivers/summary` (รองรับ query `date_from`/`date_to` เพิ่มเติมแล้ว) | หน้าจอ (ตาราง HTML) | admin, operator | REQ-5.2 |
 | 2 | รายงานสรุปสถิติรายคนขับ (PDF) | `GET /api/reports/drivers/summary.pdf` | ไฟล์ PDF (download) | admin, operator | REQ-5.2, REQ-5.4 |
 | 3 | เหตุการณ์ทั้งหมด (Events Export) | `GET /api/reports/events.csv` | ไฟล์ CSV (download) | admin, operator | REQ-5.3, REQ-5.4 |
 | 4 | ประวัติเหตุการณ์รายคนขับ (Event History) | `GET /api/events` (query โดย `DriverDetail.tsx`) | หน้าจอ (ตาราง HTML + pagination) | admin, operator (ผ่านหน้า `/drivers/{id}`) | REQ-4.3, REQ-5.3 |
+| 5 | สรุปรายวันย้อนหลัง 14 วัน (Driver Daily History) | `GET /api/reports/drivers/{driver_id}/history` (query `days`, ค่าเริ่มต้น 14, ยอมรับ 1-90) | หน้าจอ (สรุปสถิติ + ตารางรายวัน) | admin, operator (ผ่านหน้า `/drivers/{id}`) | REQ-5.2, REQ-5.3 |
 
-รายงานทั้งหมดเข้าถึงได้ผ่านหน้า **`/reports`** (`ReportsView.tsx`) ยกเว้นรายงาน #4 ซึ่งอยู่ในหน้า **`/drivers/{driver_id}`** (`DriverDetail.tsx`)
+รายงานทั้งหมดเข้าถึงได้ผ่านหน้า **`/reports`** (`ReportsView.tsx`) ยกเว้นรายงาน #4 และ #5 ซึ่งอยู่ในหน้า **`/drivers/{driver_id}`** (`DriverDetail.tsx`)
 
 ---
 
@@ -37,7 +38,7 @@
 
 ### 2.2 ที่มาข้อมูลและ Query Logic
 
-Endpoint: `GET /api/reports/drivers/summary` → เรียกฟังก์ชัน `driver_summary()` ใน `backend/app/services/report_service.py:42-90`
+Endpoint: `GET /api/reports/drivers/summary` → เรียกฟังก์ชัน `driver_summary()` ใน `backend/app/services/report_service.py:42-90` รองรับ query parameter เสริม `date_from`/`date_to` (`datetime`, optional) — เมื่อระบุจะกรอง `Trip.started_at` (จำนวนทริป) และ `Event.created_at` (จำนวนเหตุการณ์) ให้อยู่ในช่วงเวลานั้น ถ้าไม่ระบุจะเป็นยอดรวมทั้งหมดตั้งแต่เริ่มระบบเหมือนเดิม
 
 ใช้ query แบบ **LEFT OUTER JOIN** ระหว่างตาราง `drivers` กับ subquery 2 ตัว:
 
@@ -97,18 +98,18 @@ Response header: `Content-Disposition: attachment; filename=driveguard-driver-su
 ### 3.2 Layout Design
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│  DriveGuard - รายงานสรุปสถิติรายคนขับ                    │  ← Title (Paragraph, style "ThaiTitle")
-│                                                           │
-│  ┌───────────┬─────────┬───────────┬───────┬──────┬────┐│
-│  │ ชื่อคนขับ  │จำนวนทริป│เหตุการณ์  │ Watch │ Warn │Crit││  ← Header row
-│  │           │         │ทั้งหมด    │       │      │    ││    (bg #343a40, ตัวอักษรขาว)
-│  ├───────────┼─────────┼───────────┼───────┼──────┼────┤│
-│  │ สมชาย...  │   12    │    34     │  20   │  10  │ 4  ││  ← แถวคู่: พื้นขาว
-│  │ สมหญิง... │    5    │     3     │   3   │   0  │ 0  ││  ← แถวคี่: พื้น #f8f9fa (zebra)
-│  │ วิชัย...  │    0    │     0     │   0   │   0  │ 0  ││
-│  └───────────┴─────────┴───────────┴───────┴──────┴────┘│
-└─────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│  DriveGuard - รายงานสรุปสถิติรายคนขับ                        │  ← Title (Paragraph, style "ThaiTitle")
+│                                                          │
+│  ┌───────────┬─────────┬───────────┬───────┬──────┬─────┐│
+│  │ ชื่อคนขับ    │จำนวนทริป │เหตุการณ์    │ Watch │ Warn │ Crit││  ← Header row
+│  │           │         │ทั้งหมด      │       │      │     ││    (bg #343a40, ตัวอักษรขาว)
+│  ├───────────┼─────────┼───────────┼───────┼──────┼─────┤│
+│  │ สมชาย...  │   12    │    34     │  20   │  10  │ 4   ││  ← แถวคู่: พื้นขาว
+│  │ สมหญิง...  │    5    │     3     │   3   │   0  │ 0   ││  ← แถวคี่: พื้น #f8f9fa (zebra)
+│  │ วิชัย...    │    0    │     0     │   0   │   0  │ 0   ││
+│  └───────────┴─────────┴───────────┴───────┴──────┴─────┘│
+└──────────────────────────────────────────────────────────┘
 ```
 
 **หมายเหตุ:** เอกสารต้นฉบับ (โค้ดจริงใน `driver_summary_pdf()`) ยังไม่มีส่วน "โลโก้ระบบ" หรือ "วันที่ออกรายงาน" แยกเป็น element เฉพาะบน PDF — มีเพียง Title paragraph บรรทัดเดียวและตารางข้อมูล ต่อจากนี้เป็น**การออกแบบที่แนะนำ**สำหรับ header/footer ที่ยังไม่ implement จริง (ทำเครื่องหมายด้วย ⚠️ ตามที่ระบุด้านล่าง)
@@ -216,6 +217,18 @@ Frontend ฝั่ง `downloadEventsCsv()` (`control-center/src/lib/api.ts:198-
 ### 5.1 ที่มา
 
 หน้า `/drivers/{driver_id}` (component `control-center/src/components/DriverDetail.tsx`) ส่วน **"ประวัติเหตุการณ์ (จากฐานข้อมูลจริง)"** — ดึงข้อมูล event ทั้งหมดของคนขับรายนั้นมาแสดง (คำขอ backend ที่รองรับ query นี้คือ `GET /api/events?driver_id=...` ซึ่งจำกัดสิทธิ์ผู้เรียกเป็น operator/admin เท่านั้น) แล้วจัดการ pagination/แสดงผลทั้งหมดฝั่ง client (React state)
+
+### 5.1.1 สรุปรายวันย้อนหลัง 14 วัน (Daily History)
+
+นอกจากตารางประวัติเหตุการณ์แบบ pagination แล้ว หน้า `DriverDetail.tsx` ยังมีส่วน **"สรุปรายวันย้อนหลัง 14 วัน"** ที่ดึงข้อมูลจาก endpoint ใหม่ `GET /api/reports/drivers/{driver_id}/history` (query `days`, ค่าคงที่ฝั่ง frontend `HISTORY_DAYS = 14`, backend รองรับช่วง `1 ≤ days ≤ 90` — ถ้านอกช่วงตอบ 400 `"days ต้องอยู่ระหว่าง 1-90"`, ถ้าไม่พบคนขับตอบ 404 `"ไม่พบคนขับรายนี้"`) โดยเรียกพร้อมกัน (parallel) กับการดึง event history
+
+ฟังก์ชัน `driver_history()` (`backend/app/services/report_service.py`) จัดกลุ่มทริปและเหตุการณ์ตามวัน แล้วเติมค่า 0 ให้ทุกวันในช่วงที่ไม่มีข้อมูล เพื่อไม่ให้ series มีวันขาดหาย ผลลัพธ์คือ `DriverHistory { driver_id, driver_name, days: DailyDriverStat[] }` โดยแต่ละวันมีฟิลด์ `date, trip_count, event_count, watch_count, warn_count, critical_count`
+
+ส่วนแสดงผลบนหน้าจอมี 2 ส่วน:
+- **การ์ดเปรียบเทียบวันนี้กับเมื่อวาน**: 4 การ์ดสถิติ ได้แก่ จำนวนเหตุการณ์รวมวันนี้ (พร้อม badge ▲/▼ เทียบกับเมื่อวาน), Watch วันนี้, Warn วันนี้, Critical วันนี้ (ตัวแดง)
+- **ตารางรายวัน**: ตาราง Bootstrap `table-sm table-hover` เรียงจากวันล่าสุดไปเก่าสุด คอลัมน์: วันที่ (แบบไทย `th-TH`), ทริป, เหตุการณ์รวม, Watch, Warn, Critical (ไฮไลต์แดง/ตัวหนาถ้ามากกว่า 0)
+
+> **หมายเหตุ:** ตารางรายวันบนหน้าจอถูก fix ไว้ที่ 14 วันตามค่าคงที่ฝั่ง frontend แม้ backend endpoint จะรองรับพารามิเตอร์ `days` ตั้งแต่ 1-90 วันก็ตาม — ปัจจุบัน UI ยังไม่มีช่องทางให้ผู้ใช้เลือกเปลี่ยนช่วงวันที่แสดงผล
 
 ### 5.2 คอลัมน์บนหน้าจอ
 

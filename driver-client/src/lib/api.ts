@@ -37,12 +37,25 @@ async function parseError(res: Response, fallback: string): Promise<string> {
   return fallback;
 }
 
+const FETCH_TIMEOUT_MS = 10000;
+
 async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getToken();
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(`${API_URL}${path}`, { ...init, headers });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(`${API_URL}${path}`, { ...init, headers, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("การเชื่อมต่อเซิร์ฟเวอร์ใช้เวลานานเกินไป — กรุณาลองใหม่");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---- auth ----

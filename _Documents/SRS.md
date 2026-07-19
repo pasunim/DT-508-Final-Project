@@ -118,9 +118,9 @@ DriveGuard เป็นระบบใหม่ทั้งหมด (greenfield
 
 ### 2.4 สภาพแวดล้อมการทำงาน (Operating Environment)
 
-- **Frontend:** เบราว์เซอร์ที่รองรับ WebRTC (`getUserMedia`) - แนะนำ Chrome/Edge เวอร์ชันล่าสุด เนื่องจาก Web Speech API มีการรองรับที่สมบูรณ์กว่าเบราว์เซอร์อื่น
-- **Backend:** Python 3.11+ รันบน Linux server (หรือ container ผ่าน Docker ตาม NFR-10)
-- **Database:** PostgreSQL 15+ พร้อม extension `pgvector` สำหรับเก็บและค้นหา face embedding
+- **Frontend:** เบราว์เซอร์ที่รองรับ WebRTC (`getUserMedia`) - แนะนำ Chrome/Edge เวอร์ชันล่าสุดเพื่อความเข้ากันได้ที่ดีที่สุดกับ mediapipe/face-api.js (หมายเหตุ: ไม่ได้ใช้ Web Speech API แล้ว จึงไม่มีข้อจำกัดเรื่องการรองรับเสียงพูดข้ามเบราว์เซอร์อีกต่อไป - ดู §2.6)
+- **Backend:** Python 3.12 (ตาม `backend/Dockerfile`: `FROM python:3.12-slim`) รันบน Linux server (หรือ container ผ่าน Docker ตาม NFR-10)
+- **Database:** PostgreSQL (image `pgvector/pgvector:pg18` ใน `docker-compose.yml` = Postgres 18) พร้อม extension `pgvector` สำหรับเก็บและค้นหา face embedding
 - **Network:** ต้องมีการเชื่อมต่ออินเทอร์เน็ต/เครือข่ายภายในที่เสถียรระหว่าง Driver Client, Backend และ Control Center Dashboard เพื่อให้ WebSocket ทำงานได้ต่อเนื่อง
 
 ### 2.5 ข้อจำกัดในการออกแบบ (Design Constraints)
@@ -240,6 +240,10 @@ DriveGuard เป็นระบบใหม่ทั้งหมด (greenfield
 | `WS /api/ws/control-center`                      | Subscribe รับ event แจ้งเตือนแบบ real-time สำหรับศูนย์ควบคุม                                       | Operator/Admin token (query param) |
 | `WS /api/ws/driver`                              | คนขับ subscribe รับข้อความจาก operator แบบ real-time                                                          | Driver token (query param)         |
 | `GET /api/events?driver_id=&severity=&from=&to=` | Query ประวัติเหตุการณ์ตามเงื่อนไข                                                                       | Operator/Admin token               |
+| `GET /api/reports/drivers/summary?date_from=&date_to=` | สรุปสถิติรายคนขับ (จำนวนทริป/เหตุการณ์/watch/warn/critical) รองรับกรองตามช่วงวันที่ | Operator/Admin token |
+| `GET /api/reports/drivers/{driver_id}/history?days=14` | สรุปสถิติรายวันย้อนหลังของคนขับรายคน (ค่าเริ่มต้น 14 วัน, กำหนดได้ 1-90 วัน) - ใช้แสดงตาราง/สรุปเปรียบเทียบวันนี้กับเมื่อวานใน `DriverDetail.tsx` | Operator/Admin token |
+| `GET /api/reports/drivers/summary.pdf` | Export PDF สรุปสถิติรายคนขับ | Operator/Admin token |
+| `GET /api/reports/events.csv` | Export CSV ประวัติเหตุการณ์ทั้งหมด | Operator/Admin token |
 | `POST /api/rule-models`                          | อัปโหลดโมเดล TFJS ใหม่ (multipart upload)                                                                          | Admin token                        |
 | `POST /api/rule-models/{id}/activate`            | เปิดใช้งาน rule model นี้ (ปิดตัวอื่นอัตโนมัติ)                                                    | Admin token                        |
 | `POST /api/rule-models/{id}/deactivate`          | ปิดใช้งาน rule model นี้                                                                                               | Admin token                        |

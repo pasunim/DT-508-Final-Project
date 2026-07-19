@@ -1,0 +1,115 @@
+/*
+ * DriveGuard design tokens — เลเยอร์ทับ Bootstrap (ไม่ rip-out framework)
+ * อิงงานวิจัย SaaS dashboard สมัยใหม่ (Linear/Vercel/Stripe-style):
+ * - spacing scale ฐาน 4px, type scale จำกัด, neutral ramp + accent เดียว
+ * - severity เป็น token แยก (bg/border/text/solid) ต่อ theme
+ * - shadow ใช้น้อย เน้น hairline border, radius scale ต่อขนาด component
+ */
+
+:root {
+  /* ---- Spacing (4px base) ---- */
+  --dg-space-1: 4px;
+  --dg-space-2: 8px;
+  --dg-space-3: 12px;
+  --dg-space-4: 16px;
+  --dg-space-5: 24px;
+  --dg-space-6: 32px;
+  --dg-space-7: 48px;
+  --dg-space-8: 64px;
+
+  /* ---- Type scale ---- */
+  --dg-text-xs: 0.75rem;    /* 12px */
+  --dg-text-sm: 0.8125rem;  /* 13px */
+  --dg-text-base: 0.9375rem;/* 15px — เดี่ยวกว่า default 16px ของ Bootstrap เพื่อความหนาแน่น */
+  --dg-text-md: 1.125rem;   /* 18px */
+  --dg-text-lg: 1.375rem;   /* 22px */
+  --dg-text-xl: 1.75rem;    /* 28px */
+  --dg-weight-regular: 400;
+  --dg-weight-medium: 500;
+  --dg-weight-semibold: 600;
+
+  /* ---- Radius scale ---- */
+  --dg-radius-sm: 6px;   /* input, badge */
+  --dg-radius-md: 10px;  /* button, card ปกติ */
+  --dg-radius-lg: 16px;  /* modal, panel ใหญ่ */
+  --dg-radius-full: 999px;
+
+  /* ---- Shadow scale (ใช้เฉพาะ overlay/dropdown เป็นหลัก) ---- */
+  --dg-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --dg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 6px rgba(0, 0, 0, 0.05);
+  --dg-shadow-md: 0 2px 8px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --dg-shadow-overlay: 0 8px 16px rgba(0, 0, 0, 0.08), 0 24px 48px rgba(0, 0, 0, 0.14);
+
+  --dg-transition-fast: 120ms ease-out;
+  --dg-transition: 180ms ease-out;
+}
+
+/* ---- Neutral ramp + accent (light) ---- */
+[data-bs-theme="light"] {
+  --dg-bg-canvas: #f6f7f9;
+  --dg-bg-surface: #ffffff;
+  --dg-bg-surface-2: #f1f2f5;
+  --dg-border: #e2e4e9;
+  --dg-border-strong: #c7cbd3;
+  --dg-text-primary: #14161a;
+  --dg-text-secondary: #5b616e;
+  --dg-text-muted: #8a8f9a;
+  --dg-accent: #4f46e5;
+  --dg-accent-hover: #4338ca;
+  --dg-accent-bg: #eef0fd;
+
+  --dg-status-normal-solid: #16a34a;
+  --dg-status-normal-bg: #eafaf0;
+  --dg-status-normal-border: #b7e6c9;
+  --dg-status-normal-text: #0f7a37;
+
+  --dg-status-watch-solid: #0284c7;
+  --dg-status-watch-bg: #e9f6fd;
+  --dg-status-watch-border: #b8e2f5;
+  --dg-status-watch-text: #036aa3;
+
+  --dg-status-warn-solid: #d97706;
+  --dg-status-warn-bg: #fef3e0;
+  --dg-status-warn-border: #f7d99a;
+  --dg-status-warn-text: #a35c05;
+
+  --dg-status-critical-solid: #dc2626;
+  --dg-status-critical-bg: #fdeaea;
+  --dg-status-critical-border: #f5b9b9;
+  --dg-status-critical-text: #b31c1c;
+}
+
+/* ---- Neutral ramp + accent (dark) ---- */
+[data-bs-theme="dark"] {
+  --dg-bg-canvas: #0b0d12;
+  --dg-bg-surface: #14171e;
+  --dg-bg-surface-2: #1b1f28;
+  --dg-border: #262b35;
+  --dg-border-strong: #363c48;
+  --dg-text-primary: #eef0f4;
+  --dg-text-secondary: #a4aab6;
+  --dg-text-muted: #6b7280;
+  --dg-accent: #818cf8;
+  --dg-accent-hover: #9aa3f9;
+  --dg-accent-bg: #23264a;
+
+  --dg-status-normal-solid: #34d399;
+  --dg-status-normal-bg: #12291f;
+  --dg-status-normal-border: #1f4a37;
+  --dg-status-normal-text: #6ee7b7;
+
+  --dg-status-watch-solid: #38bdf8;
+  --dg-status-watch-bg: #0f2733;
+  --dg-status-watch-border: #1c4356;
+  --dg-status-watch-text: #7dd3fc;
+
+  --dg-status-warn-solid: #fbbf24;
+  --dg-status-warn-bg: #2e2310;
+  --dg-status-warn-border: #4d3b16;
+  --dg-status-warn-text: #fcd34d;
+
+  --dg-status-critical-solid: #f87171;
+  --dg-status-critical-bg: #2f1414;
+  --dg-status-critical-border: #522020;
+  --dg-status-critical-text: #fca5a5;
+}
