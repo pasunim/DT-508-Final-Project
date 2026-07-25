@@ -17,7 +17,7 @@ services:
   redis:
     image: redis:8-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -33,7 +33,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-driveguard}
       POSTGRES_DB: ${POSTGRES_DB:-driveguard}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       # Postgres 18+ image แนะนำให้ mount ที่ /var/lib/postgresql (ไม่ใช่ /data เดิม)
       # แล้ววาง data ใน subdirectory เอง — ดู docker-library/postgres#37
