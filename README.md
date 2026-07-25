@@ -480,12 +480,13 @@ Base path: `/api`
 
 ## Deployment
 
-มี 2 ทางเลือกในการ deploy:
+มี 3 ทางเลือกในการ deploy:
 
-1. **Docker Compose แบบ all-in-one** (แนะนำสำหรับ demo/self-host) — `docker compose up --build` รันครบทั้ง 5 service พร้อม Postgres+pgvector และ Redis ของตัวเอง (ไม่ต้องพึ่ง Neon) ดูหัวข้อ [วิธีเร็วที่สุด](#วิธีเร็วที่สุด-รันทั้งระบบด้วย-docker-compose-แนะนำ) ด้านบน
-2. **แยก service ไปตาม cloud provider** — Backend → Render (Docker), Frontend → Vercel, Database → Neon — ดูขั้นตอนละเอียดที่ [`_Documents/deployment.md`](./_Documents/deployment.md)
+1. **Docker Compose แบบ all-in-one บนเครื่อง local** (แนะนำสำหรับ demo เร็วๆ) — `docker compose up --build` รันครบทั้ง 5 service พร้อม Postgres+pgvector และ Redis ของตัวเอง (ไม่ต้องพึ่ง Neon) ดูหัวข้อ [วิธีเร็วที่สุด](#วิธีเร็วที่สุด-รันทั้งระบบด้วย-docker-compose-แนะนำ) ด้านบน
+2. **Docker Compose บน VPS/EC2 ตัวเดียว + Nginx + HTTPS** (แนะนำสำหรับ self-host จริงที่มีโดเมนของตัวเอง) — ใช้ `docker-compose.yml` ตัวเดียวกันกับข้อ 1 บวก Nginx reverse proxy + Let's Encrypt คู่มือละเอียดทีละขั้นตอน (รวม pitfall จริงที่เจอระหว่างตั้งค่า เช่น ARM instance, RAM จำกัด, อักขระพิเศษใน `.env`) อยู่ที่ [`deploy/README.md`](./deploy/README.md)
+3. **แยก service ไปตาม cloud provider** — Backend → Render (Docker), Frontend → Vercel, Database → Neon — ดูขั้นตอนละเอียดที่ [`_Documents/deployment.md`](./_Documents/deployment.md)
 
-ทั้งสองทางใช้ `backend/Dockerfile` ตัวเดียวกัน (ต่างกันแค่ `DATABASE_URL` ชี้ไปคนละที่) — dev ในเครื่องแนะนำให้ต่อ Neon ตามปกติ (เร็วกว่า ไม่ต้องรัน Postgres ในเครื่อง) ส่วน compose/self-host ใช้ Postgres ของ compose เอง
+ทั้งสามทางใช้ `backend/Dockerfile` ตัวเดียวกัน (ต่างกันแค่ `DATABASE_URL` ชี้ไปคนละที่) — dev ในเครื่องแนะนำให้ต่อ Neon ตามปกติ (เร็วกว่า ไม่ต้องรัน Postgres ในเครื่อง) ส่วน compose/self-host (ข้อ 1-2) ใช้ Postgres ของ compose เอง
 
 ---
 
