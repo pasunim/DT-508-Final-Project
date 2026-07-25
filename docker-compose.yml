@@ -56,10 +56,10 @@ services:
       # secret ของ orchestrator — local dev/demo ไม่ตั้งก็ได้ (ใช้ jwt_secret dev default)
       ENVIRONMENT: ${ENVIRONMENT:-development}
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-in-production}
-      CORS_ORIGINS: http://localhost:3000,http://localhost:3002
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3002}
       REDIS_URL: redis://redis:6379/0
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -72,9 +72,10 @@ services:
       args:
         # NEXT_PUBLIC_API_URL ถูก inline ตอน build — browser (บน host) คุยกับ backend
         # ที่ publish port 8000 จึงใช้ localhost:8000 ไม่ใช่ http://backend:8000
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        # production: override ผ่าน .env เป็นโดเมนจริงของ backend (เช่น https://driver-api.pasu.app)
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - backend
 
@@ -82,9 +83,9 @@ services:
     build:
       context: ./control-center
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
-      - "3002:3000"
+      - "127.0.0.1:3002:3000"
     depends_on:
       - backend
 
